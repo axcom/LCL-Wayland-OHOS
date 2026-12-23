@@ -1,0 +1,701 @@
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Project-Id-Version: tycontrols-demo 2.2\n"
+"Language-Team: \n"
+"Last-Translator: \n"
+"Language: zh_CN\n"
+"MIME-Version: 1.0\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+# --- code-set resourcestrings (mainform.pas) ---
+
+#: mainform.rsdemothemecustom
+msgid "Custom…"
+msgstr "自定义…"
+
+#: mainform.rsdemothemefilter
+msgid "TyControls Theme (*.tycss)|*.tycss"
+msgstr "TyControls 主题 (*.tycss)|*.tycss"
+
+#: mainform.rsdemogreetingshown
+msgid "Hello TyControls"
+msgstr "你好，TyControls"
+
+#: mainform.rsdemogreetinghidden
+msgid "Greeting hidden"
+msgstr "问候语已隐藏"
+
+#: mainform.rsdemogreetingfromctx
+msgid "Hello from the context menu"
+msgstr "来自右键菜单的问候"
+
+# --- form captions (harvested via EnableI18NForLFM; key = <formclass>.<comp>.caption) ---
+
+#: tdemomainform.caption
+msgid "TyControls Demo"
+msgstr "TyControls 演示"
+
+#: tdemomainform.tytitlebar1.caption
+msgid "TyControls Demo"
+msgstr "TyControls 演示"
+
+#: tdemomainform.btnaplight.caption
+msgid "Light"
+msgstr "浅色"
+
+#: tdemomainform.btnapdark.caption
+msgid "Dark"
+msgstr "暗色"
+
+#: tdemomainform.tbbtnnew.caption
+msgid "&New"
+msgstr "新建(&N)"
+
+#: tdemomainform.tbbtnopen.caption
+msgid "&Open"
+msgstr "打开(&O)"
+
+#: tdemomainform.sidepanel.caption
+msgid "Side"
+msgstr "侧栏"
+
+#: tdemomainform.btnprimary.caption
+msgid "Primary"
+msgstr "主要"
+
+#: tdemomainform.btndanger.caption
+msgid "Danger"
+msgstr "危险"
+
+#: tdemomainform.lblhello.caption
+msgid "Hello TyControls"
+msgstr "你好，TyControls"
+
+#: tdemomainform.chkagree.caption
+msgid "&Agree"
+msgstr "同意(&A)"
+
+#: tdemomainform.radone.caption
+msgid "Option &One"
+msgstr "选项一(&O)"
+
+#: tdemomainform.tybutton1.caption
+msgid "MessageBox"
+msgstr "消息框"
+
+#: tdemomainform.tybutton4.caption
+msgid "SelectPath"
+msgstr "选择路径"
+
+#: tdemomainform.btndlginput.caption
+msgid "Input"
+msgstr "输入"
+
+#: tdemomainform.btndlgpassword.caption
+msgid "Password"
+msgstr "密码"
+
+#: tdemomainform.btndlgtext.caption
+msgid "Text"
+msgstr "文本"
+
+#: tdemomainform.btndlgselvalue.caption
+msgid "SelValue"
+msgstr "选择值"
+
+#: tdemomainform.btndlgcolor.caption
+msgid "Color"
+msgstr "颜色"
+
+#: tdemomainform.btndlgfont.caption
+msgid "Font"
+msgstr "字体"
+
+#: tdemomainform.btndlgfind.caption
+msgid "Find"
+msgstr "查找"
+
+#: tdemomainform.btndlgreplace.caption
+msgid "Replace"
+msgstr "替换"
+
+#: tdemomainform.btndlgprogress.caption
+msgid "Progress"
+msgstr "进度"
+
+#: tdemomainform.tricheck.caption
+msgid "Tri-state"
+msgstr "三态"
+
+#: tdemomainform.groupbox1.caption
+msgid "Options"
+msgstr "选项"
+
+#: tdemomainform.tybutton2.caption
+msgid "TyButton2"
+msgstr "按钮2"
+
+#: tdemomainform.tybutton3.caption
+msgid "&TyButton3"
+msgstr "按钮3(&T)"
+
+#: tdemomainform.tytabsheet1.caption
+msgid "Tab 1"
+msgstr "标签 1"
+
+#: tdemomainform.tytabsheet2.caption
+msgid "Tab 2"
+msgstr "标签 2"
+
+#: tdemomainform.tytabsheet3.caption
+msgid "Tab 3"
+msgstr "标签 3"
+
+#: tdemomainform.tytabsheet4.caption
+msgid "Tree"
+msgstr "树"
+
+#: tdemomainform.tytabsheet5.caption
+msgid "Native"
+msgstr "原生"
+
+#: tdemomainform.progressdlg.caption
+msgid "Working…"
+msgstr "处理中…"
+
+#: tdemomainform.mnufile.caption
+msgid "&File"
+msgstr "文件(&F)"
+
+#: tdemomainform.mnufilenew.caption
+msgid "New"
+msgstr "新建"
+
+#: tdemomainform.mnufileopen.caption
+msgid "Open..."
+msgstr "打开..."
+
+#: tdemomainform.mnufileexit.caption
+msgid "Exit"
+msgstr "退出"
+
+#: tdemomainform.mnuedit.caption
+msgid "&Edit"
+msgstr "编辑(&E)"
+
+#: tdemomainform.mnueditcut.caption
+msgid "Cut"
+msgstr "剪切"
+
+#: tdemomainform.mnueditcopy.caption
+msgid "Copy"
+msgstr "复制"
+
+#: tdemomainform.mnueditpaste.caption
+msgid "Paste"
+msgstr "粘贴"
+
+#: tdemomainform.mnuview.caption
+msgid "&View"
+msgstr "视图(&V)"
+
+#: tdemomainform.mnuviewtoggle.caption
+msgid "Show Greeting"
+msgstr "显示问候"
+
+#: tdemomainform.mnuviewmore.caption
+msgid "More"
+msgstr "更多"
+
+#: tdemomainform.mnuviewmorea.caption
+msgid "Submenu Item A"
+msgstr "子菜单项 A"
+
+#: tdemomainform.mnuviewmoreb.caption
+msgid "Submenu Item B"
+msgstr "子菜单项 B"
+
+#: tdemomainform.popupctxhello.caption
+msgid "Set Greeting"
+msgstr "设置问候"
+
+#: tdemomainform.popupctxagree.caption
+msgid "Toggle Agree"
+msgstr "切换同意"
+
+
+# --- captions converted from the Chinese .lfm (demo i18n completion) ---
+
+#: tdemomainform.tytabsheet6.caption
+msgid "Command buttons"
+msgstr "命令按钮"
+
+#: tdemomainform.demoglyphcontainer.caption
+msgid "Open"
+msgstr "打开"
+
+#: tdemomainform.demospeed1.caption
+msgid "Left"
+msgstr "左"
+
+#: tdemomainform.demospeed2.caption
+msgid "Centre"
+msgstr "中"
+
+#: tdemomainform.demospeed3.caption
+msgid "Right"
+msgstr "右"
+
+#: tdemomainform.demodropbtn.caption
+msgid "Save"
+msgstr "保存"
+
+#: tdemomainform.demobtngroup.items
+msgid "Day"
+msgstr "日"
+
+#: tdemomainform.demobtngroup.items
+msgid "Week"
+msgstr "周"
+
+#: tdemomainform.demobtngroup.items
+msgid "Month"
+msgstr "月"
+
+#: tdemomainform.tytabsheet7.caption
+msgid "Icons · text"
+msgstr "图标 · 文字"
+
+#: tdemomainform.demolinklabel.caption
+msgid "Visit the project home page"
+msgstr "访问项目主页"
+
+#: tdemomainform.demoshadowlabel.caption
+msgid "Shadowed text (ShadowLabel)"
+msgstr "投影文字 ShadowLabel"
+
+#: tdemomainform.demoglowlabel.caption
+msgid "Glowing text (GlowLabel)"
+msgstr "发光文字 GlowLabel"
+
+#: tdemomainform.hintnote.hint
+msgid "This is the themed balloon hint (TTyHint) — hover any control with a Hint to see it."
+msgstr "这是主题化气泡提示(TTyHint)——悬停任意带 Hint 的控件即可看到。"
+
+#: tdemomainform.hintnote.caption
+msgid "← CharImage (an icon-font glyph). Hover this line to see the themed tooltip."
+msgstr "← CharImage(图标字体字形)。把鼠标停在这行文字上看主题化 tooltip。"
+
+#: tdemomainform.btnaccent.caption
+msgid "Accent"
+msgstr "强调色"
+
+#: tdemomainform.btnaccentreset.caption
+msgid "Reset"
+msgstr "重置"
+
+#: tdemomainform.btndlgabout.caption
+msgid "About"
+msgstr "关于"
+
+#: tdemomainform.btnapauto.caption
+msgid "Auto"
+msgstr "自动"
+
+#: tdemomainform.lbldensity.caption
+msgid "Density"
+msgstr "密度"
+
+#: tdemomainform.chkhotreload.hint
+msgid "TTyStyleController.HotReload — it watches a theme FILE, so it only arms after the theme box loads one via Custom…"
+msgstr "TTyStyleController.HotReload——它监视的是主题文件，所以要先用主题框的“自定义…”载入一个文件才会生效。"
+
+#: tdemomainform.chkhotreload.caption
+msgid "Watch theme file"
+msgstr "监视主题文件"
+
+#: tdemomainform.tybutton4.hint
+msgid "The one button on this form with StyleOverride = border-radius: 14px — a per-instance CSS patch layered on the resolved theme. It still recolours with every skin."
+msgstr "本窗体上唯一带 StyleOverride = border-radius: 14px 的按钮——叠在已解析主题之上的单实例 CSS 补丁。它照样跟着每套皮肤换色。"
+
+#: tdemomainform.btnmsgwarn.caption
+msgid "Warning"
+msgstr "警告"
+
+#: tdemomainform.btnmsgerror.caption
+msgid "Error"
+msgstr "错误"
+
+#: tdemomainform.btnmsgconfirm.caption
+msgid "Yes / No"
+msgstr "是 / 否"
+
+#: tdemomainform.chknativefontname.caption
+msgid "Apply the theme font NAME to native controls (ApplyFontName)"
+msgstr "把主题字体的名称应用到原生控件(ApplyFontName)"
+
+#: tdemomainform.chknativefontsize.caption
+msgid "Apply the theme font SIZE to native controls (ApplyFontSize)"
+msgstr "把主题字体的大小应用到原生控件(ApplyFontSize)"
+
+#: tdemomainform.chknativeskiptree.caption
+msgid "Opt this tree out in OnStyleControl — switch theme and it stays put"
+msgstr "在 OnStyleControl 里排除这棵树——换主题它也不变"
+
+#: tdemomainform.demoglyphbtn.caption
+msgid "New"
+msgstr "新建"
+
+#: tdemomainform.demomenubtn.caption
+msgid "More"
+msgstr "更多"
+
+#: tdemomainform.lblgauge.caption
+msgid "Gauge (gsArc)"
+msgstr "仪表盘(gsArc)"
+
+#: tdemomainform.lblmeter.caption
+msgid "Meter"
+msgstr "仪表"
+
+#: tdemomainform.lblcircular.caption
+msgid "Circular"
+msgstr "环形进度"
+
+#: tdemomainform.lblactivity.caption
+msgid "Activity + rating"
+msgstr "活动指示 + 评分"
+
+#: tdemomainform.lblspark.caption
+msgid "Sparkline (code-fed)"
+msgstr "迷你图(代码填数据)"
+
+#: tdemomainform.lblgridhint.caption
+msgid "Click a column header to sort; the funnel button filters that column."
+msgstr "点击列头排序；漏斗按钮筛选该列。"
+
+#: tdemomainform.mnufilesep.caption
+msgid "-"
+msgstr "-"
+
+#: tdemomainform.densitycombo.text
+msgid "Classic"
+msgstr "经典"
+
+#: tdemomainform.combokind.text
+msgid "Alpha"
+msgstr "阿尔法"
+
+#: tdemomainform.tytabsheetgauges.caption
+msgid "Gauges"
+msgstr "仪表盘"
+
+#: tdemomainform.demochart.title
+msgid "Weekly load"
+msgstr "每周负载"
+
+#: tdemomainform.tytabsheetgrid.caption
+msgid "Grid"
+msgstr "表格"
+
+#: tdemomainform.tymessage1.title
+msgid "Demo"
+msgstr "演示"
+
+#: tdemomainform.tyaboutdlg.title
+msgid "TyControls About"
+msgstr "关于 TyControls"
+
+# --- code resourcestrings (msgid=Pascal source) ---
+
+#: mainform.rsdemomsgconfirm
+msgid "Save the changes before closing?"
+msgstr "关闭前保存修改吗？"
+
+#: mainform.rsdemomsgerror
+msgid "The file could not be opened."
+msgstr "文件打不开。"
+
+#: mainform.rsdemomsgwarn
+msgid "Disk space is running low."
+msgstr "磁盘空间快用完了。"
+
+#: mainform.rsdemonativenode
+#, object-pascal-format
+msgid "Item %d"
+msgstr "条目 %d"
+
+#: mainform.rsdemooptions
+msgid "Options"
+msgstr "选项"
+
+#: mainform.rsdemotab1
+msgid "Tab 1"
+msgstr "标签页 1"
+
+#: mainform.rsdemotab2
+msgid "Tab 2"
+msgstr "标签页 2"
+
+#: mainform.rsdemotab3
+msgid "Tab 3"
+msgstr "标签页 3"
+
+#: mainform.rsdemotabcmd
+msgid "Command buttons"
+msgstr "命令按钮"
+
+#: mainform.rsdemotabgauges
+msgid "Gauges"
+msgstr "仪表"
+
+#: mainform.rsdemotabgrid
+msgid "Grid"
+msgstr "网格"
+
+#: mainform.rsdemotabicons
+msgid "Icons · text"
+msgstr "图标 · 文本"
+
+#: mainform.rsdemotabnative
+msgid "Native"
+msgstr "原生"
+
+#: mainform.rsdemotabtree
+msgid "Tree"
+msgstr "树"
+
+# --- code resourcestrings (msgid=Pascal source) ---
+
+#: mainform.rsaccenttitle
+msgid "Accent"
+msgstr "强调色"
+
+#: mainform.rsanswercancel
+msgid "Cancel"
+msgstr "取消"
+
+#: mainform.rsanswerno
+msgid "No"
+msgstr "否"
+
+#: mainform.rsanswerok
+msgid "OK"
+msgstr "确定"
+
+#: mainform.rsansweryes
+msgid "Yes"
+msgstr "是"
+
+#: mainform.rscheckedfmt
+#, object-pascal-format
+msgid "Checked: %s"
+msgstr "已勾选：%s"
+
+#: mainform.rscolamount
+msgid "Amount"
+msgstr "金额"
+
+#: mainform.rscolmodified
+msgid "Modified"
+msgstr "修改时间"
+
+#: mainform.rscolname
+msgid "Name"
+msgstr "名称"
+
+#: mainform.rscolorder
+msgid "Order"
+msgstr "订单"
+
+#: mainform.rscolproduct
+msgid "Product"
+msgstr "产品"
+
+#: mainform.rscolregion
+msgid "Region"
+msgstr "区域"
+
+#: mainform.rscolsize
+msgid "Size"
+msgstr "大小"
+
+#: mainform.rsdensityfmt
+#, object-pascal-format
+msgid "Density: %s"
+msgstr "密度：%s"
+
+#: mainform.rsdlgcolor
+msgid "Color"
+msgstr "颜色"
+
+#: mainform.rsdlginput
+msgid "Input"
+msgstr "输入"
+
+#: mainform.rsdlginputask
+msgid "Enter some text:"
+msgstr "输入一些文字："
+
+#: mainform.rsdlgpassword
+msgid "Password"
+msgstr "密码"
+
+#: mainform.rsdlgpasswordask
+msgid "Enter a password:"
+msgstr "输入密码："
+
+#: mainform.rsdlgselvalue
+msgid "SelValue"
+msgstr "选值"
+
+#: mainform.rsdlgselvalueask
+msgid "Pick a value:"
+msgstr "挑一个值："
+
+#: mainform.rsdlgtext
+msgid "Text"
+msgstr "文本"
+
+#: mainform.rsdlgtextask
+msgid "Enter a note:"
+msgstr "输入一条备注："
+
+#: mainform.rsfindfmt
+#, object-pascal-format
+msgid "Find: %s"
+msgstr "查找：%s"
+
+#: mainform.rsfolderdocuments
+msgid "Documents"
+msgstr "文档"
+
+#: mainform.rsfolderpictures
+msgid "Pictures"
+msgstr "图片"
+
+#: mainform.rsfolderprojects
+msgid "Projects"
+msgstr "项目"
+
+#: mainform.rsmessagefmt
+#, object-pascal-format
+msgid "Message: %s"
+msgstr "消息：%s"
+
+#: mainform.rsprodcog
+msgid "Cog"
+msgstr "齿轮"
+
+#: mainform.rsprodflange
+msgid "Flange"
+msgstr "法兰"
+
+#: mainform.rsprodgadget
+msgid "Gadget"
+msgstr "装置"
+
+#: mainform.rsprodsprocket
+msgid "Sprocket"
+msgstr "链轮"
+
+#: mainform.rsprodwidget
+msgid "Widget"
+msgstr "部件"
+
+#: mainform.rsprogcancelled
+msgid "Progress: cancelled"
+msgstr "进度：已取消"
+
+#: mainform.rsprogcancelreq
+msgid "Progress: cancel requested"
+msgstr "进度：请求取消"
+
+#: mainform.rsprogdone
+msgid "Progress: done"
+msgstr "进度：完成"
+
+#: mainform.rspwdcharsfmt
+#, object-pascal-format
+msgid "Password: %d chars"
+msgstr "密码：%d 个字符"
+
+#: mainform.rsready
+msgid "Ready"
+msgstr "就绪"
+
+#: mainform.rsregioneast
+msgid "East"
+msgstr "东区"
+
+#: mainform.rsregionnorth
+msgid "North"
+msgstr "北区"
+
+#: mainform.rsregionsouth
+msgid "South"
+msgstr "南区"
+
+#: mainform.rsregionwest
+msgid "West"
+msgstr "西区"
+
+#: mainform.rsreplaceall
+msgid " (all)"
+msgstr "（全部）"
+
+#: mainform.rsreplacefmt
+#, object-pascal-format
+msgid "Replace \"%s\" -> \"%s\""
+msgstr "替换「%s」->「%s」"
+
+#: mainform.rsselcountfmt
+#, object-pascal-format
+msgid "Selected: %d item(s)"
+msgstr "已选：%d 项"
+
+#: mainform.rsselectedfmt
+#, object-pascal-format
+msgid "Selected: %s"
+msgstr "已选：%s"
+
+#: mainform.rsvirtnodefmt
+#, object-pascal-format
+msgid "Node %d  (L%d)"
+msgstr "节点 %d  (L%d)"
+
+#: mainform.rswatchingfmt
+#, object-pascal-format
+msgid "Watching %s"
+msgstr "正在监视 %s"
+
+#: mainform.rswatchoff
+msgid "Theme watch off"
+msgstr "主题监视已关"
+
+#: mainform.rsworkingfmt
+#, object-pascal-format
+msgid "Working… %d%%"
+msgstr "处理中… %d%%"
+
+#: tdemomainform.memo1.text
+msgid "TTyMemo multi-line editor\r\nEnter splits a line; Backspace/Delete merge across lines.\r\nArrows / Home / End move the caret; the wheel scrolls\r\nwhen the text overflows the visible rows.\r\n"
+msgstr "TTyMemo 多行编辑器\r\n回车拆行;退格/Delete 跨行合并。\r\n方向键 / Home / End 移动光标;文字超出可见行时\r\n可以用滚轮滚动。\r\n"
+
+#: tdemomainform.statusbar1.panels.product
+msgid "TyControls demo"
+msgstr "TyControls 演示"
+
+#: tdemomainform.democolorbtn.dialogcaption
+msgid "Select Color"
+msgstr "选择颜色"
+
+#: tdemomainform.tymessage1.msg
+msgid "Hello World!"
+msgstr "你好,世界!"
+
+#: tdemomainform.tyaboutdlg.description
+msgid "A skinnable / styleable Lazarus component library"
+msgstr "可换肤、可定制样式的 Lazarus 控件库"

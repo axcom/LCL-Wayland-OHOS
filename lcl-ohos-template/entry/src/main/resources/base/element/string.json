@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "module description"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "description"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "label"
+    },
+    {
+      "name": "startup_splash_title",
+      "value": "LCL 综合演示"
+    },
+    {
+      "name": "startup_splash_subtitle",
+      "value": "正在启动，请稍候…"
+    }
+  ]
+}

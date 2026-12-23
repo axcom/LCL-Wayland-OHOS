@@ -1,0 +1,3 @@
+set CC_FOR_TARGET "/f/LCL-Wayland-OHOS/lib_wlhost/build/libffi-aarch64/cc.sh"
+set CXX_FOR_TARGET "g++ -std=gnu++11"
+set compiler_vendor "clang"

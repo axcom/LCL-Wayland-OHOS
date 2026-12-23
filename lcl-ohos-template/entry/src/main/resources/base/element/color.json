@@ -1,0 +1,28 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#FFF0F2F5"
+    },
+    {
+      "name": "startup_curtain_background",
+      "value": "#FFF0F2F5"
+    },
+    {
+      "name": "transparent",
+      "value": "#00000000"
+    },
+    {
+      "name": "startup_splash_text_primary",
+      "value": "#FF1D2129"
+    },
+    {
+      "name": "startup_splash_text_secondary",
+      "value": "#FF6B7280"
+    },
+    {
+      "name": "startup_splash_accent",
+      "value": "#FF0A59F7"
+    }
+  ]
+}

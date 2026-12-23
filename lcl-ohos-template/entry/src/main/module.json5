@@ -1,0 +1,91 @@
+{
+  "module": {
+    "name": "entry",
+    "type": "entry",
+    "description": "$string:module_desc",
+    "mainElement": "EntryAbility",
+    "deviceTypes": [
+      "default",
+      "2in1",
+      "tablet"
+    ],
+    "deliveryWithInstall": true,
+    "installationFree": false,
+    "requestPermissions": [
+      {
+        "name": "ohos.permission.SET_WINDOW_TRANSPARENT"
+      },
+      {
+        "name": "ohos.permission.GET_NETWORK_INFO"
+      },
+      {
+        "name": "ohos.permission.PRINT"
+      }/*,
+      {
+        "name": "ohos.permission.READ_PASTEBOARD",
+        "reason": "$string:reason_read_pasteboard",
+        "usedScene": {
+          "abilities": [
+            "EntryAbility"
+          ],
+          "when": "always"
+        }
+      }*/
+    ],
+    "pages": "$profile:main_pages",
+    "abilities": [
+      {
+        "name": "EntryAbility",
+        "srcEntry": "./ets/entryability/EntryAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "icon": "$media:layered_image",
+        "label": "$string:EntryAbility_label",
+        "launchType": "singleton",
+        "startWindow": "$profile:start_window", // 由 startupConfigSync/sync_startup_config 按开关同步 startWindowType（REQUIRED_SHOW/REQUIRED_HIDE）
+        "startWindowIcon": "$media:startIcon", // 简易启动页字段：startWindow 配置后失效，仍保留透明占位满足 schema
+        "startWindowBackground": "$color:start_window_background", // 原生启动窗背景色资源（构建前按开关同步；关闭启动画面时透明兜底）
+        "exported": true,
+        /*"metadata": [
+          { "name": "ohos.ability.window.width",  "value": "800" },
+          { "name": "ohos.ability.window.height", "value": "600" },
+          { "name": "ohos.ability.window.left",   "value": "center" },
+          { "name": "ohos.ability.window.top",    "value": "center" }
+        ],*/
+        "skills": [
+          {
+            "entities": [
+              "entity.system.home"
+            ],
+            "actions": [
+              "ohos.want.action.home"
+            ]
+          }
+        ]
+      },
+      {
+        "name": "WindowAbility",
+        "srcEntry": "./ets/entryability/WindowAbility.ets",
+        "description": "$string:EntryAbility_desc",
+        "launchType": "multiton",
+        "startWindow": "$profile:start_window", // 次级主窗与主入口共用启动窗同步配置
+        "startWindowIcon": "$media:startIcon",
+        "startWindowBackground": "$color:start_window_background",
+        "exported": false
+      }
+    ],
+    "extensionAbilities": [
+      {
+        "name": "EntryBackupAbility",
+        "srcEntry": "./ets/entrybackupability/EntryBackupAbility.ets",
+        "type": "backup",
+        "exported": false,
+        "metadata": [
+          {
+            "name": "ohos.extension.backup",
+            "resource": "$profile:backup_config"
+          }
+        ]
+      }
+    ]
+  }
+}

@@ -1,0 +1,86 @@
+; LCL Wayland on OHOS: window chrome and font fallback.
+;
+; Copy to the application's HOME directory as lcl_wayland.ini:
+;   /data/app/el2/100/base/com.axcom.fpgui.LCLWaylandTemplate/haps/entry/files/lcl_wayland.ini
+;
+; A missing or malformed file keeps the built-in defaults:
+;   window_border=1  popup_border=0  window_shadow=1  popup_shadow=1
+;   border colors #C0C0C0
+;   font fallback enabled with the built-in chain
+
+[ui]
+; 0 or 1 px solid border around normal windows / dialogs.
+window_border=1
+; 0 or 1 px solid border around popup menus and dropdowns.
+popup_border=0
+; OHOS soft window shadow (main windows and subwindows respectively).
+window_shadow=1
+popup_shadow=1
+; RRGGBB, no alpha; the widgetset writes opaque $FFRRGGBB pixels.
+window_border_color=#C0C0C0
+popup_border_color=#C0C0C0
+
+; ---------------------------------------------------------------------------
+; Fonts: multi-script fallback.
+;
+; Font settings live in this same file; there is no separate fonts.ini.
+; Missing sections, keys or font files keep the built-in defaults.
+; See docs/Wayland_LCL_OHOS_Font_Fallback_Design.md for the full design.
+; ---------------------------------------------------------------------------
+
+[fonts]
+; 0 = keep the legacy CJK/ASCII two-font path, 1 = per-codepoint fallback.
+enable=1
+; When the base face is CJK, draw ASCII with the latin (or mono) face.
+prefer_latin_face_for_ascii=1
+; On a monospaced request or base, try monospaced fallbacks first.
+prefer_mono_fallback=1
+; Resolve TTC/OTF, Hangul and astral/color emoji through OH_Drawing FontMgr.
+; Set 0 only for debugging a pure TTF path.
+lazy_system_fonts=1
+; Scan the platform system font directory (OHOS: /system/fonts).
+scan_system=1
+; App font directory, relative to HOME (filesDir on OHOS).
+; LCL_WAYLAND_FONT_DIR stays the highest-priority directory; duplicates are skipped.
+dir=fonts
+; Extra directories, comma or semicolon separated; relative to HOME or absolute.
+extra_dirs=
+; Log fallback decisions to stderr.
+debug=0
+
+[fonts.files]
+; All aliases are optional. D1 does not bundle fonts: missing files fall
+; through to /system/fonts TTF discovery and the OHOS FontMgr.
+; alias = path relative to the font directory, or an absolute path.
+; TTC aliases are skipped by the TTF reader; system TTC goes through FontMgr.
+; Missing files are skipped.
+latin=DejaVuSans.ttf
+latin_bold=DejaVuSans-Bold.ttf
+latin_italic=DejaVuSans-Oblique.ttf
+mono=DejaVuSansMono.ttf
+mono_bold=DejaVuSansMono-Bold.ttf
+mono_italic=DejaVuSansMono-Oblique.ttf
+cjk=NotoSansSC-Regular.ttf
+cjk_bold=NotoSansSC-Bold.ttf
+cjk_mono=NotoSansMonoCJKsc-Regular.ttf
+serif=NotoSerif-Regular.ttf
+cjk_serif=NotoSerifCJKsc-Regular.ttf
+symbols=NotoSansSymbols2-Regular.ttf
+emoji=NotoColorEmoji.ttf
+arabic=NotoSansArabic-Regular.ttf
+thai=NotoSansThai-Regular.ttf
+hebrew=NotoSansHebrew-Regular.ttf
+devanagari=NotoSansDevanagari-Regular.ttf
+
+[fonts.fallback]
+; Key = requested LCL family (case-insensitive), value = candidate list.
+; The first loadable candidate becomes the base; the rest are fallbacks.
+; 'mono' / '*_mono' aliases and their _bold/_italic variants are monospaced.
+default=cjk, latin, symbols, emoji
+sans=cjk, latin, symbols, emoji
+sans-serif=cjk, latin, symbols, emoji
+serif=cjk_serif, serif, symbols, emoji
+monospace=mono, cjk_mono, symbols, emoji
+harmonyos sans sc=cjk, latin, symbols, emoji
+; '*' is the default chain for families not listed above.
+*=cjk, latin, symbols, emoji
