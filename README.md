@@ -3,7 +3,7 @@
 `LCL-Wayland-OHOS` 把 Lazarus / Free Pascal 的 LCL 应用（CustomDrawn Wayland widgetset + TyControls）以原生 `.so` 的形式嵌入 HarmonyOS HAP：应用进程内运行一个嵌入式 Wayland compositor，由 OHOS 宿主库 `libwlhost.so` 把 LCL 窗体映射为 OHOS 原生主窗口 / 子窗口，并提供原生输入法、系统状态、Want 启动参数、启动画面、Printer4Lazarus 兼容打印等系统集成能力。应用界面仍然是 Pascal（Lazarus 工程），不需要为每个控件编写 ArkTS。
 
 - Wayland Widgetset 使用 秋风 移植的 lazarus-Wayland-Widgetset（https://github.com/szlbz/lazarus-Wayland-Widgetset），并在本框架中完成了 OHOS 适配与增强。
-- 使用 ATCom 的 TyControls（https://github.com/TyControls/TyControls）在 OHOS 下体验极佳。
+- 使用 ACTom 的 TyControls（https://github.com/TyControls/TyControls）在 OHOS 下体验极佳。
 - 其它依赖：Lazarus 4.8 / FPC 3.3.1、BGRABitmap、libwayland-server（静态并入宿主库）、libffi，以及 OHOS NDK（NativeWindow / EGL / GLES3 / NAPI / Drawing / Pasteboard / UDMF 等）。
 
 ## 目录
@@ -285,7 +285,7 @@ LCL-Wayland-OHOS/
 ## 10. 署名
 
 - Wayland Widgetset：秋风（Qiufeng，Wayland Widgetset Maintainer）— https://github.com/szlbz/lazarus-Wayland-Widgetset
-- TyControls：ATCom — https://github.com/TyControls/TyControls
+- TyControls：ACTom — https://github.com/TyControls/TyControls
 - 以及 Lazarus / Free Pascal、BGRABitmap、Wayland、libffi 等上游项目的作者与贡献者。
 
 使用与再分发时请保留 `wayland/` 源文件头部的版权与署名声明。
