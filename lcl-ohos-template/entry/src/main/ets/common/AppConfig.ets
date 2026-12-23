@@ -3,7 +3,7 @@
 
 /**
  * 要加载的 Pascal 应用库基名：不带 lib 前缀，也不带 .so 后缀。
- * 'lclwayland' -> libwlhost 的 Pascal 线程拼接为 liblclwayland.so 后 dlopen。
+ * 'demo' -> libwlhost 的 Pascal 线程拼接为 libdemo.so 后 dlopen。
  * 库文件需存在于 HAP 的 entry/libs/<abi>/ 下；换库名不会自动编译/复制 .so。
  */
 export const APP_LIB_NAME: string = 'demo';
@@ -39,7 +39,6 @@ export const STARTUP_SPLASH_ENABLED: boolean = true;
  * 才全透明隐藏（且构建时设 startWindowType=REQUIRED_HIDE，不创建原生启动窗）。
  */
 export const STARTUP_USE_HAP_WINDOW_RECT: boolean = false;
-
 // 以下是启动画面可选调节项，一般使用默认值即可，无需为开关功能改动。
 /** 二级主窗（New 等）是否也显示品牌启动画面；默认只显示纯色幕布 */
 export const STARTUP_SPLASH_SHOW_ON_SUBMAIN: boolean = false;
@@ -47,3 +46,17 @@ export const STARTUP_SPLASH_SHOW_ON_SUBMAIN: boolean = false;
 export const STARTUP_SPLASH_MIN_VISIBLE_MS: number = 300;
 /** 淡出时长（毫秒） */
 export const STARTUP_SPLASH_FADE_MS: number = 160;
+
+/**
+ * 允许最大化按钮的可调整次级窗口（New / 可调整 ShowModal 等）是否创建独立主窗口（multiton WindowAbility）。
+ * - 窗体不允许最大化按钮时（LCL BorderIcons 无 biMaximize、TyControls Resizable=False
+ *   或 TitleBar.ShowMaximize=False 等）：无论此开关为何值，都作为主窗口的子窗口
+ *   创建，显示后 enableDrag(true) + setWindowLimits，支持拖边缩放且不启动 WindowAbility；
+ * - 允许最大化按钮时，才由此开关决定：
+ *   - false（默认）：作为子窗口创建 + enableDrag（不启动 WindowAbility，无双击最大化）；
+ *   - true：保持原行为，createMain() → WindowAbility 创建第 2 主窗口。
+ * 仅对非 popup、非固定尺寸的次级 xdg_toplevel 生效；菜单/下拉框/固定对话框仍走
+ * 原有普通子窗口路径，不受此开关影响。
+ */
+export const SECONDARY_WINDOW_USE_MAIN_ABILITY: boolean = false;
+

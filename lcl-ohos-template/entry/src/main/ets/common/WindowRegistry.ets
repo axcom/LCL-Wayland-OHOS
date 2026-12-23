@@ -9,7 +9,11 @@ import wlhost from 'libwlhost.so';
 import { ImeBridge } from './ImeBridge';
 import { hasPhysicalKeyboard } from './KeyboardDetector';
 import { clearModifiersNow } from './ModifierState';
-import { STARTUP_SPLASH_ENABLED, STARTUP_USE_HAP_WINDOW_RECT } from './AppConfig';
+import {
+  SECONDARY_WINDOW_USE_MAIN_ABILITY,
+  STARTUP_SPLASH_ENABLED,
+  STARTUP_USE_HAP_WINDOW_RECT
+} from './AppConfig';
 
 const DOMAIN = 0x0000;
 const TAG = 'LCLWindow';
@@ -30,6 +34,9 @@ interface NativeWindowEvent {
   modal?: boolean;
   on?: boolean;
   csd?: boolean;
+  // False when the LCL/TyControls form offers no maximize button.  Missing is
+  // treated as true for compatibility with older native libraries.
+  maximize?: boolean;
   popup?: boolean;
   action?: string;
   purpose?: number;
@@ -171,6 +178,15 @@ const STARTUP_STEP_DELAY_MS = 16;
 export class WindowRegistry {
   private static hosts: Map<number, HostInfo> = new Map<number, HostInfo>();
   private static subWindows: Map<number, window.Window> = new Map<number, window.Window>();
+  // Resizable secondary windows hosted as OHOS subwindows (default when
+  // SECONDARY_WINDOW_USE_MAIN_ABILITY is false).  They use decorEnabled:false
+  // + enableDrag(true) + setWindowLimits instead of a multiton WindowAbility.
+  private static subFloating: Set<number> = new Set<number>();
+  // Floating subwindows whose enableDrag(true) call has already been issued.
+  private static subDragArmed: Set<number> = new Set<number>();
+  // Whether a floating subwindow offers a maximize button (computed by the
+  // Pascal form's BorderIcons/Resizable/TitleBar.ShowMaximize policy).
+  private static subAllowMaximize: Map<number, boolean> = new Map<number, boolean>();
   // Wayland window id -> host/main window id that owns the subwindow.
   // IME sessions always attach to the host window; the subwindow only
   // supplies the screen origin for the caret rectangle.
@@ -655,6 +671,7 @@ export class WindowRegistry {
         const cur = WindowRegistry.startupGates.get(id);
         if (cur !== undefined) {
           cur.subShown = true;
+          WindowRegistry.armFloatingSubWindow(id, win);
           WindowRegistry.tryScheduleReveal(id, 'sub-prewarmed');
         }
       }).catch((err: Error) => {
@@ -664,6 +681,62 @@ export class WindowRegistry {
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'prewarm showWindow sub %{public}d threw %{public}s',
                   id, JSON.stringify(e));
+    }
+  }
+
+  /** Enable edge/corner drag resizing and size limits on a floating subwindow.
+    * enableDrag() must be called after the child window has been created and
+    * shown; prewarmSubWindow() / finishReveal() call this after showWindow(). */
+  private static armFloatingSubWindow(id: number, win: window.Window): void {
+    if (!WindowRegistry.subFloating.has(id)) return;
+    if (WindowRegistry.subDragArmed.has(id)) return;
+    WindowRegistry.subDragArmed.add(id);
+    if (typeof win.enableDrag === 'function') {
+      try {
+        win.enableDrag(true).then(() => {
+          hilog.info(DOMAIN, TAG, 'float sub enableDrag id=%{public}d ok', id);
+        }).catch((err: Error) => {
+          WindowRegistry.subDragArmed.delete(id);
+          hilog.warn(DOMAIN, TAG, 'float sub enableDrag id=%{public}d failed: %{public}s',
+                     id, err.message);
+        });
+      } catch (e) {
+        WindowRegistry.subDragArmed.delete(id);
+        hilog.warn(DOMAIN, TAG, 'float sub enableDrag id=%{public}d threw: %{public}s',
+                   id, JSON.stringify(e));
+      }
+    } else {
+      WindowRegistry.subDragArmed.delete(id);
+      hilog.warn(DOMAIN, TAG, 'float sub enableDrag id=%{public}d unavailable', id);
+    }
+    if (typeof win.setWindowLimits === 'function') {
+      try {
+        let density = 1.0;
+        try {
+          density = display.getDefaultDisplaySync().densityPixels;
+        } catch (_e) {}
+        const wa = WindowRegistry.workArea();
+        const minW = Math.min(wa.width, Math.max(1, Math.round(320 * density)));
+        const minH = Math.min(wa.height, Math.max(1, Math.round(240 * density)));
+        const limits: window.WindowLimits = {
+          minWidth: minW,
+          minHeight: minH,
+          maxWidth: Math.max(minW, wa.width),
+          maxHeight: Math.max(minH, wa.height)
+        };
+        win.setWindowLimits(limits).then((applied: window.WindowLimits) => {
+          hilog.info(DOMAIN, TAG, 'float sub limits id=%{public}d applied=%{public}s',
+                     id, JSON.stringify(applied));
+        }).catch((err: Error) => {
+          hilog.warn(DOMAIN, TAG, 'float sub limits id=%{public}d failed: %{public}s',
+                     id, err.message);
+        });
+      } catch (e) {
+        hilog.warn(DOMAIN, TAG, 'float sub limits id=%{public}d threw: %{public}s',
+                   id, JSON.stringify(e));
+      }
+    } else {
+      hilog.warn(DOMAIN, TAG, 'float sub setWindowLimits id=%{public}d unavailable', id);
     }
   }
 
@@ -860,7 +933,9 @@ export class WindowRegistry {
       if (!g.subShown) {
         g.subShown = true;
         try {
-          win.showWindow().catch((showErr: Error) => {
+          win.showWindow().then(() => {
+            WindowRegistry.armFloatingSubWindow(id, win);
+          }).catch((showErr: Error) => {
             hilog.error(DOMAIN, TAG, 'startup showWindow sub %{public}d failed %{public}s',
                         id, showErr.message);
           });
@@ -869,6 +944,8 @@ export class WindowRegistry {
           hilog.error(DOMAIN, TAG, 'startup showWindow sub %{public}d threw %{public}s',
                       id, JSON.stringify(e));
         }
+      } else {
+        WindowRegistry.armFloatingSubWindow(id, win);
       }
     }
     g.hidden = false;
@@ -878,6 +955,12 @@ export class WindowRegistry {
     if (g.autoShown) {
       const fallbackCsd = id === 1 ? true : (WindowRegistry.decorStates.get(id) ?? true);
       WindowRegistry.applyDecor(id, WindowRegistry.decorFor(id, fallbackCsd));
+    } else if (WindowRegistry.subFloating.has(id)) {
+      // Decor events that arrived before the subwindow existed were stored;
+      // apply the system-button/title-bar policy once the gate opens.
+      const fallbackCsd = WindowRegistry.decorStates.get(id) ?? true;
+      WindowRegistry.applyDecor(id, WindowRegistry.decorFor(id, fallbackCsd));
+      if (win !== undefined) WindowRegistry.armFloatingSubWindow(id, win);
     }
     hilog.info(DOMAIN, TAG,
                'startup revealed id=%{public}d kind=%{public}s reason=%{public}s elapsed=%{public}dms',
@@ -1203,6 +1286,29 @@ export class WindowRegistry {
         });
       } catch (e) {
         hilog.error(DOMAIN, TAG, 'setWindowModal threw id=%{public}d', id);
+      }
+    } else {
+      // Floating resizable subwindows carry modality through the child-window
+      // API instead of WindowStage.setWindowModal().
+      const sub = WindowRegistry.subWindows.get(id);
+      if (sub !== undefined && WindowRegistry.subFloating.has(id)) {
+        try {
+          const task: Promise<void> = on
+            ? sub.setSubWindowModal(true, window.ModalityType.APPLICATION_MODALITY)
+            : sub.setSubWindowModal(false);
+          task.then(() => {
+            WindowRegistry.pendingModal.delete(id);
+            hilog.info(DOMAIN, TAG, 'sub window modal id=%{public}d on=%{public}s',
+                       id, on ? '1' : '0');
+          }).catch((err: Error) => {
+            hilog.warn(DOMAIN, TAG,
+                       'setSubWindowModal id=%{public}d on=%{public}s failed: %{public}s',
+                       id, on ? '1' : '0', err.message);
+          });
+        } catch (e) {
+          hilog.warn(DOMAIN, TAG, 'setSubWindowModal threw id=%{public}d on=%{public}s: %{public}s',
+                     id, on ? '1' : '0', JSON.stringify(e));
+        }
       }
     }
     hilog.info(DOMAIN, TAG, 'modal state id=%{public}d on=%{public}s active=%{public}d',
@@ -1582,9 +1688,22 @@ export class WindowRegistry {
     if (e.type === 'create') {
       hilog.info(DOMAIN, TAG, 'native create id=%{public}d kind=%{public}s', e.id, e.kind ?? '');
       if (e.kind === 'main') {
-        WindowRegistry.createMain(e);
+        // Only windows that offer a maximize button may become a separate
+        // main window (and only when SECONDARY_WINDOW_USE_MAIN_ABILITY is on).
+        // Windows without a maximize button always become floating subwindows
+        // with enableDrag(true), regardless of the switch.
+        const allowMaximize = e.maximize !== false;
+        if (allowMaximize && SECONDARY_WINDOW_USE_MAIN_ABILITY) {
+          WindowRegistry.createMain(e);
+        } else {
+          hilog.info(DOMAIN, TAG,
+                     'secondary id=%{public}d as float sub maximize=%{public}s flag=%{public}s',
+                     e.id, allowMaximize ? '1' : '0',
+                     SECONDARY_WINDOW_USE_MAIN_ABILITY ? '1' : '0');
+          WindowRegistry.createSub(e, true);
+        }
       } else {
-        WindowRegistry.createSub(e);
+        WindowRegistry.createSub(e, false);
       }
     } else if (e.type === 'destroy') {
       hilog.info(DOMAIN, TAG, 'native destroy id=%{public}d', e.id);
@@ -1991,7 +2110,7 @@ export class WindowRegistry {
     return cur;
   }
 
-  private static createSub(e: NativeWindowEvent): void {
+  private static createSub(e: NativeWindowEvent, floating: boolean = false): void {
     const ownerId = e.parent !== undefined && e.parent > 0 ? e.parent : 1;
     const hostId = WindowRegistry.mainHostId(ownerId);
     const host = WindowRegistry.hosts.get(hostId) ?? WindowRegistry.hosts.get(1);
@@ -2064,11 +2183,11 @@ export class WindowRegistry {
       WindowRegistry.updateWindowRect(e.id, absLeft, absTop, width, height);
       if (e.popup === true) WindowRegistry.popupWindows.add(e.id);
       hilog.info(DOMAIN, TAG,
-        'createSub id=%{public}d parent=%{public}d popup=%{public}s rel=%{public}d,%{public}d init=%{public}d,%{public}d abs=%{public}d,%{public}d %{public}dx%{public}d',
-        e.id, ownerId, e.popup === true ? '1' : '0', relLeft, relTop,
-        initLeft, initTop, absLeft, absTop, width, height);
+        'createSub id=%{public}d parent=%{public}d popup=%{public}s floating=%{public}s rel=%{public}d,%{public}d init=%{public}d,%{public}d abs=%{public}d,%{public}d %{public}dx%{public}d',
+        e.id, ownerId, e.popup === true ? '1' : '0', floating ? '1' : '0',
+        relLeft, relTop, initLeft, initTop, absLeft, absTop, width, height);
       const options: window.SubWindowOptions = {
-        title: '',
+        title: floating ? (e.title ?? '') : '',
         decorEnabled: false,
         isModal: e.modal === true,
         outlineEnabled: false,
@@ -2079,19 +2198,45 @@ export class WindowRegistry {
           height: height
         }
       };
+      const allowMaximize = e.maximize !== false;
+      if (floating) {
+        // Resizable secondary windows are hosted as plain undecorated child
+        // windows: edge drag scaling comes from enableDrag(true) (called
+        // after showWindow) rather than the system title bar.  Maximize is
+        // opt-in per SubWindowOptions and only when the Pascal form offers a
+        // maximize button; system title buttons require
+        // zLevelAboveParentLoosened on API 26+ (guarded by try/catch in
+        // applyDecor).  Keep ShowModal application-wide like the former
+        // multiton main window.
+        options.maximizeSupported = allowMaximize;
+        options.zLevelAboveParentLoosened = true;
+        if (e.modal === true) {
+          options.modalityType = window.ModalityType.APPLICATION_MODALITY;
+        }
+      }
       WindowRegistry.createSubWindowCompat(
         host.stage, `lcl_sub_${e.id}`, options, e.modal === true,
         width, height, absLeft, absTop, initLeft, initTop).then((w: window.Window) => {
         WindowRegistry.subWindows.set(e.id, w);
         WindowRegistry.subHosts.set(e.id, ownerId);
+        if (floating) {
+          WindowRegistry.subFloating.add(e.id);
+          WindowRegistry.subAllowMaximize.set(e.id, allowMaximize);
+        }
         // The subwindow is created hidden; keep it hidden until both its
         // geometry is settled and a matching real first frame was presented.
         WindowRegistry.beginSubStartupHidden(e.id, w, e.popup === true || hasAbs);
         WindowRegistry.captureWindowRect(e.id, w, 'subCreated');
+        if (floating) {
+          // Decor events are stored while the gate is hidden; finishReveal()
+          // applies the policy once the window is shown.
+          WindowRegistry.applyDecor(e.id, WindowRegistry.decorFor(e.id, e.csd === true));
+        }
         try {
           w.on('windowRectChange', (change: window.RectChangeOptions) => {
             const r = change.rect;
             WindowRegistry.updateWindowRect(e.id, r.left, r.top, r.width, r.height);
+            if (floating) WindowRegistry.dismissPopups();
           });
         } catch (_e) {
         }
@@ -2101,7 +2246,25 @@ export class WindowRegistry {
           });
         } catch (_e) {
         }
-        if (e.modal === true) WindowRegistry.subModal.add(e.id);
+        if (floating) {
+          try {
+            const st = w.getWindowStatus();
+            WindowRegistry.noteWindowStatus(e.id, st as number);
+          } catch (_e) {}
+          try {
+            w.on('windowStatusChange', (status: window.WindowStatusType) => {
+              WindowRegistry.noteWindowStatus(e.id, status as number);
+              WindowRegistry.captureWindowRect(e.id, w, 'subStatusChange');
+              WindowRegistry.dismissPopups();
+            });
+          } catch (_e) {}
+        }
+        if (e.modal === true) {
+          WindowRegistry.subModal.add(e.id);
+          WindowRegistry.pendingModal.delete(e.id);
+        } else if (WindowRegistry.pendingModal.has(e.id)) {
+          WindowRegistry.applyWindowModal(e.id, true);
+        }
         // On a soft-keyboard-only device every child (menus, dropdowns and
         // dialogs) stays non-focusable so the host keeps WMS focus.  Menu
         // switching then never races a focus transfer between two child
@@ -2152,12 +2315,16 @@ export class WindowRegistry {
             if ((event as number) !== destroyedEvent) return;
             const parentId = WindowRegistry.subHosts.get(e.id) ?? 1;
           const wasModal = WindowRegistry.subModal.has(e.id);
+          const wasFloating = WindowRegistry.subFloating.has(e.id);
           const stillManaged = WindowRegistry.subWindows.get(e.id) === w;
           WindowRegistry.subWindows.delete(e.id);
           WindowRegistry.subHosts.delete(e.id);
           WindowRegistry.subOrigins.delete(e.id);
           WindowRegistry.subKeyFocusable.delete(e.id);
           WindowRegistry.subModal.delete(e.id);
+          WindowRegistry.subFloating.delete(e.id);
+          WindowRegistry.subDragArmed.delete(e.id);
+          WindowRegistry.subAllowMaximize.delete(e.id);
           WindowRegistry.pendingIme.delete(e.id);
           WindowRegistry.removeMetrics(e.id);
           WindowRegistry.cleanupStartupGate(e.id);
@@ -2173,8 +2340,8 @@ export class WindowRegistry {
             } catch (_e) {}
           }
           if (!stillManaged || WindowRegistry.closingSubWindows.has(e.id)) return;
-          if (!wasModal) return;  // menu/popup: the client already got popup_done
-          hilog.info(DOMAIN, TAG, 'dialog destroyed by system id=%{public}d', e.id);
+          if (!wasModal && !wasFloating) return;  // menu/popup: the client already got popup_done
+          hilog.info(DOMAIN, TAG, 'dialog/floating sub destroyed by system id=%{public}d', e.id);
           try {
             wlhost.closeWindow(e.id);
           } catch (err) {
@@ -2221,6 +2388,9 @@ export class WindowRegistry {
           WindowRegistry.revealStartupError(e.id, 'sub-content-threw');
         }
       }).catch((err: Error) => {
+        WindowRegistry.subFloating.delete(e.id);
+        WindowRegistry.subDragArmed.delete(e.id);
+        WindowRegistry.subAllowMaximize.delete(e.id);
         hilog.error(DOMAIN, TAG, 'createSubWindow %{public}d failed %{public}s', e.id, err.message);
       });
     }).catch((err: Error) => {
@@ -2286,6 +2456,29 @@ export class WindowRegistry {
   }
 
   private static setMaximized(id: number, on: boolean): void {
+    const sub = WindowRegistry.subWindows.get(id);
+    if (sub !== undefined) {
+      if (!WindowRegistry.subFloating.has(id) ||
+          WindowRegistry.subAllowMaximize.get(id) === false) {
+        hilog.info(DOMAIN, TAG,
+                   'maximize ignored for fixed/popup/no-max sub id=%{public}d', id);
+        return;
+      }
+      if (on) {
+        sub.maximize().catch((err: Error) => {
+          hilog.error(DOMAIN, TAG, 'maximize sub %{public}d failed: %{public}s', id, err.message);
+        });
+      } else {
+        if (!WindowRegistry.maximizedWindows.has(id)) {
+          hilog.info(DOMAIN, TAG, 'recover sub %{public}d skipped: not maximized', id);
+          return;
+        }
+        sub.recover().catch((err: Error) => {
+          hilog.error(DOMAIN, TAG, 'recover sub %{public}d failed: %{public}s', id, err.message);
+        });
+      }
+      return;
+    }
     const host = WindowRegistry.hosts.get(id);
     if (!host) {
       hilog.error(DOMAIN, TAG, 'no host for maximize id=%{public}d', id);
@@ -2339,7 +2532,8 @@ export class WindowRegistry {
     WindowRegistry.decorStates.set(id, csd);
     WindowRegistry.pendingDecor.delete(id);
     const host = WindowRegistry.hosts.get(id);
-    if (host === undefined) {
+    const sub = WindowRegistry.subWindows.get(id);
+    if (host === undefined && !(sub !== undefined && WindowRegistry.subFloating.has(id))) {
       WindowRegistry.pendingDecor.set(id, csd);
       hilog.info(DOMAIN, TAG, 'pending decor id=%{public}d csd=%{public}s',
                  id, csd ? 'true' : 'false');
@@ -2351,6 +2545,10 @@ export class WindowRegistry {
       // startup gate opens, so the title bar never flashes while hidden.
       hilog.info(DOMAIN, TAG, 'defer decor id=%{public}d csd=%{public}s',
                  id, csd ? 'true' : 'false');
+      return;
+    }
+    if (host === undefined) {
+      if (sub !== undefined) WindowRegistry.applyDecorToWindow(id, sub, csd, wasCsd);
       return;
     }
     host.stage.getMainWindow().then((w: window.Window) => {
@@ -2368,6 +2566,29 @@ export class WindowRegistry {
     } catch (e) {
       hilog.error(DOMAIN, TAG, 'setWindowDecorVisible id=%{public}d failed: %{public}s',
                   id, JSON.stringify(e));
+    }
+    const isSubFloating = WindowRegistry.subFloating.has(id) &&
+                          WindowRegistry.subWindows.get(id) === w;
+    if (isSubFloating) {
+      // Child windows only accept system title buttons on newer OHOS builds
+      // (zLevelAboveParentLoosened, API 26+) and never the main-window hover
+      // / title-move switches.  Self-drawn title bars (csd=true) draw their
+      // own buttons, so no system buttons are requested for them.
+      if (!csd) {
+        const allowMax = WindowRegistry.subAllowMaximize.get(id) ?? true;
+        try {
+          // Order: maximize, minimize, close.
+          w.setWindowTitleButtonVisible(allowMax, true, true);
+          hilog.info(DOMAIN, TAG,
+                     'float sub title buttons id=%{public}d max=%{public}s ok',
+                     id, allowMax ? '1' : '0');
+        } catch (e) {
+          hilog.warn(DOMAIN, TAG,
+                     'float sub title buttons id=%{public}d max=%{public}s unavailable: %{public}s',
+                     id, allowMax ? '1' : '0', JSON.stringify(e));
+        }
+      }
+      return;
     }
     try {
       // Order: maximize, minimize, close.
@@ -2451,6 +2672,9 @@ export class WindowRegistry {
     WindowRegistry.winMetrics.clear();
     WindowRegistry.subKeyFocusable.clear();
     WindowRegistry.subModal.clear();
+    WindowRegistry.subFloating.clear();
+    WindowRegistry.subDragArmed.clear();
+    WindowRegistry.subAllowMaximize.clear();
     WindowRegistry.pendingIme.clear();
     WindowRegistry.modalKeyStack = [];
     WindowRegistry.hosts.forEach((host: HostInfo, id: number) => {
@@ -2487,6 +2711,9 @@ export class WindowRegistry {
     WindowRegistry.subOrigins.delete(id);
     WindowRegistry.subKeyFocusable.delete(id);
     WindowRegistry.subModal.delete(id);
+    WindowRegistry.subFloating.delete(id);
+    WindowRegistry.subDragArmed.delete(id);
+    WindowRegistry.subAllowMaximize.delete(id);
     WindowRegistry.pendingIme.delete(id);
     WindowRegistry.removeMetrics(id);
     const sub = WindowRegistry.subWindows.get(id);

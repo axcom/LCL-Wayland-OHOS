@@ -76,9 +76,10 @@ type
   TWLHostWindowResizeProc = procedure(ASurfaceId, AWidth, AHeight: LongInt); cdecl;
 
   { Tells the OHOS host whether this toplevel draws its own title bar
-    (LCL BorderStyle = bsNone).  ArkTS hides the system window buttons for
-    such windows and keeps them for all other border styles.  Like the
-    resize callback this uses the client-side wl_surface id. }
+    (LCL BorderStyle = bsNone) and whether it offers a maximize button.
+    Flags: bit0 = csd, bit1 = maximize not offered (0 = offered, keeping
+    older 0/1 callers compatible).  Like the resize callback this uses the
+    client-side wl_surface id. }
   TWLHostWindowDecorProc = procedure(ASurfaceId, ACSD: LongInt); cdecl;
 
   { Explicit host-side window move.  ALeft/ATop are screen pixels in the

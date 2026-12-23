@@ -13,6 +13,10 @@
       "value": "label"
     },
     {
+      "name": "reason_read_pasteboard",
+      "value": "Read clipboard content for paste"
+    },
+    {
       "name": "startup_splash_title",
       "value": "LCL 综合演示"
     },

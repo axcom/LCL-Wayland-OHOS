@@ -71,6 +71,49 @@ begin
     Result := AForm.BorderStyle = bsSizeable;
 end;
 
+{ Whether this form offers a maximize button (so the OHOS host may keep it as
+  a real main window when SECONDARY_WINDOW_USE_MAIN_ABILITY is on).  Mirrors
+  the widgetset chrome policy:
+  - TyControls TTyForm exposes published Resizable and BorderIcons, and the
+    optional TitleBar.ShowMaximize switch gates the maximize button;
+  - a plain LCL form offers maximize only for bsSizeable and biMaximize.
+  Windows that cannot maximize are hosted as OHOS subwindows + enableDrag so
+  they still resize by edge drag without needing a separate main window. }
+function WLFormAllowsMaximize(AForm: TCustomForm): Boolean;
+var
+  PI: PPropInfo;
+  TB: TObject;
+begin
+  Result := False;
+  if AForm = nil then Exit;
+  if not (biMaximize in AForm.BorderIcons) then Exit;
+  PI := GetPropInfo(AForm, 'Resizable');
+  if PI <> nil then
+  begin
+    if GetOrdProp(AForm, PI) = 0 then Exit;
+    TB := GetObjectProp(AForm, 'TitleBar');
+    if TB <> nil then
+    begin
+      PI := GetPropInfo(TB, 'ShowMaximize');
+      if (PI <> nil) and (GetOrdProp(TB, PI) = 0) then Exit;
+    end;
+  end
+  else if AForm.BorderStyle <> bsSizeable then
+    Exit;
+  Result := True;
+end;
+
+{ Decor flags passed through WLRequestHostWindowDecor:
+  bit0 = csd (BorderStyle = bsNone, app paints its own title bar),
+  bit1 = maximize button NOT allowed (0 means allowed, which keeps an older
+  client that only sends 0/1 compatible with the new host). }
+function WLFormDecorFlags(AForm: TCustomForm; ACSD: Boolean): LongInt;
+begin
+  Result := Ord(ACSD);
+  if not WLFormAllowsMaximize(AForm) then
+    Result := Result or 2;
+end;
+
 { The Wayland surface is client + CSD title bar + self-drawn menu strip.
   MenuHeight is recomputed on every paint and DecorHeight can change at
   runtime (BorderStyle), so tell the host when that chrome total changes.
@@ -1334,7 +1377,7 @@ begin
       WI.Toplevel.SetParent(ParentWI.Toplevel);
   end;
 
-  WLRequestHostWindowDecor(WI.Surface.Id, Ord(F.BorderStyle = bsNone));
+  WLRequestHostWindowDecor(WI.Surface.Id, WLFormDecorFlags(F, F.BorderStyle = bsNone));
   WI.PreferredW := F.Width;
   WI.PreferredH := F.Height + WI.DecorHeight + WI.MenuHeight;
   WI.HasConfigure := False;
@@ -1494,7 +1537,8 @@ begin
       the value and applies it once the xdg_toplevel is registered. }
     if WI.Surface <> nil then
       WLRequestHostWindowDecor(WI.Surface.Id,
-        Ord(TCustomForm(AWinControl).BorderStyle = bsNone));
+        WLFormDecorFlags(TCustomForm(AWinControl),
+          TCustomForm(AWinControl).BorderStyle = bsNone));
 
     { Remember the LCL form's own size.  The actual host request is
       deferred to the first xdg_toplevel.configure: at handle-creation time
@@ -1750,7 +1794,8 @@ begin
     WI.DecorHeight := WLScalePx(WL_CSD_HEIGHT);
   { A runtime BorderStyle change also switches the system-button policy. }
   if WI.Surface <> nil then
-    WLRequestHostWindowDecor(WI.Surface.Id, Ord(AFormBorderStyle = bsNone));
+    WLRequestHostWindowDecor(WI.Surface.Id,
+      WLFormDecorFlags(AForm, AFormBorderStyle = bsNone));
   { Keep the client area unchanged while the title-bar height changes. }
   WLApplyChromeHeight(WI);
   WI.PendingDraw := True;
