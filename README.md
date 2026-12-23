@@ -196,7 +196,7 @@ LCL-Wayland-OHOS/
 1. 用 DevEco Studio 新建一个 Empty Ability 工程（Stage 模型，ArkTS）。
 2. 将 `lcl-ohos-template/entry/` 覆盖合并到新工程的 `entry/`（保留新建工程自带的 `entrybackupability`、`resources/base/profile/backup_config.json`、`ohosTest` 等模板未包含的文件，不要整个删除 `entry` 再替换）。
 3. 确认 `entry/src/main/resources/resfile/` 非空（模板自带占位文件 `resfile/README.txt`，合并后保留即可），确保 `ctx.resourceDir` 非空。
-4. 修改 `entry/src/main/cpp/CMakeLists.txt` 中的 `FPC_EXECUTABLE`、`LCL_WAYLAND_PASCAL_DIR`、`OHOS_SDK_NATIVE`、`LAZ`、`BGRA`、`TY`、`PASCAL_PROJ`、`PASCAL_NAME`（及 `PASCAL_SOURCES`），指向本机环境、本包的 `wayland/` 目录和你的 Pascal 工程。
+4. 编译适配 OHOS 的 Pascal 工程库。
 5. 统一库名：`entry/src/main/ets/common/AppConfig.ets` 的 `APP_LIB_NAME`、 与 Pascal `library` 名三者必须一致（模板 AppConfig 默认 `'demo'`）。
 6. 在 DevEco 中构建 HAP 并安装运行。
 
