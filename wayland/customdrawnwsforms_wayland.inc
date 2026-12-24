@@ -1562,6 +1562,15 @@ begin
   WI.PendingDraw := True;
   CDWidgetset.FWlWindowList.Add(WI);
 
+  {$ifdef OHOS}
+  { Flush the current AllowDropFiles state even when SetAllowDropFiles was
+    called before the form handle (and its wl_surface) existed.  The host
+    stores the switch by surface id, so it is already valid once the toplevel
+    is registered. }
+  OHOSSetFormDndEnabled(TCustomForm(AWinControl),
+    TCustomForm(AWinControl).AllowDropFiles);
+  {$endif}
+
   { Consume any launcher-supplied XDG_ACTIVATION_TOKEN exactly once.
     This tells the compositor that the newly launched window has arrived;
     without it many compositors keep showing
@@ -1617,6 +1626,12 @@ var
 begin
   if AWinControl.Handle = 0 then Exit;
   WI := TWaylandWindowInfo(AWinControl.Handle);
+  {$ifdef OHOS}
+  { Disable host-side drop delivery and drop any hover state referencing this
+    form before its children and TWaylandWindowInfo are freed. }
+  OHOSSetFormDndEnabled(TCustomForm(AWinControl), False);
+  OHOSFormDestroyed(TCustomForm(AWinControl));
+  {$endif}
   { The form owns the control that asked for the IME; drop the intent before
     its children are gone.  A later text_input.enter must not enable the
     freed edit (it would dereference stale LCL memory). }
@@ -1799,6 +1814,20 @@ begin
   { Keep the client area unchanged while the title-bar height changes. }
   WLApplyChromeHeight(WI);
   WI.PendingDraw := True;
+end;
+
+class procedure TCDWSCustomForm.SetAllowDropFiles(const AForm: TCustomForm;
+  AValue: Boolean);
+begin
+  if AForm = nil then Exit;
+  {$ifdef OHOS}
+  // LCL has already stored AValue in FAllowDropFiles.  If the handle is not
+  // created yet, DoCreateHandle flushes the current value after surface
+  // creation; here we only notify the host for an existing surface.
+  OHOSSetFormDndEnabled(AForm, AValue);
+  {$else}
+  if AValue then ; // keep parameter referenced
+  {$endif}
 end;
 
 class procedure TCDWSCustomForm.SetIcon(const AForm: TCustomForm;

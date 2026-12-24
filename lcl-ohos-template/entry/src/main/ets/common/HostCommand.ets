@@ -9,11 +9,17 @@ export interface HostCommand {
   length: number;
   payload: string;
   data?: ArrayBuffer;
+  // DnD / staging (bridge v6 extensions; internal HostCommand only).
+  windowId?: number;
+  sessionId?: number;
+  extra?: string;
 }
 
 // Command type ids (keep in sync with kHostCmd* in napi_init.cpp).
 export const HC_FILE_PICKER: number = 4;
 export const HC_FILE_IO: number = 5;
+export const HC_DRAG_START: number = 6;
+export const HC_DND_STAGE: number = 7;
 
 // File I/O sub-operations (keep in sync with C++ and Pascal TFileIoOp).
 export enum FileIoOp {

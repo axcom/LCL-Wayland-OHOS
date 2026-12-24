@@ -5,6 +5,7 @@ import { OH2EVDEV, MOD_SHIFT, MOD_CTRL, MOD_ALT, MOD_SUPER, mapMouseButton, ohos
 import { WindowRegistry } from '../common/WindowRegistry';
 import { PrintBridge } from '../common/PrintBridge';
 import { HostBridge } from '../common/HostBridge';
+import { DragBridge } from '../common/DragBridge';
 import { ImeBridge } from '../common/ImeBridge';
 import { modsFromEvent, noteAltUse } from '../common/ModifierState';
 import {
@@ -122,12 +123,20 @@ struct Index {
       this.startupHidden = false;
       this.dismissSplash();
     });
+    try {
+      DragBridge.registerWindow(1, this.getUIContext(), () => {
+        this.DragPreviewBuilder();
+      });
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, 'DragBridge.registerWindow failed: %{public}s', JSON.stringify(e));
+    }
     hilog.info(DOMAIN, TAG, 'density=%{public}s', String(this.density));
   }
 
   aboutToDisappear(): void {
     this.clearSplashTimer();
     WindowRegistry.unregisterPageReveal(1);
+    DragBridge.unregisterWindow(1);
     ImeBridge.disable(1);
     this.stop();
   }
@@ -242,6 +251,26 @@ struct Index {
     return true;
   }
 
+  @Builder
+  DragPreviewBuilder() {
+    Column() {
+      Text(DragBridge.getPreviewText(1))
+        .fontSize(12)
+        .fontColor(Color.White)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width(132)
+    .height(38)
+    .padding({ left: 10, right: 10 })
+    .borderRadius(10)
+    .backgroundColor('#CC2F6FED')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
+  }
+
   build() {
     Stack() {
       XComponent({
@@ -322,6 +351,7 @@ struct Index {
           const y = t.y as number;
           try {
             if (event.type === TouchType.Down) {
+              DragBridge.notePointerId(1, t.id as number);
               WindowRegistry.noteMousePress(1, t.displayX as number,
                                             t.displayY as number, this.density);
               wlhost.pointer(1, 0, x, y, 0x110, 0);
@@ -349,6 +379,19 @@ struct Index {
         .onKeyEvent((event: KeyEvent): boolean => {
           if (!this.started || !this.isInputReady()) return false;
           return this.sendKey(event);
+        })
+        .allowDrop(DragBridge.allowDropTypes())
+        .onDragEnter((ev: DragEvent) => {
+          DragBridge.onEnter(1, ev, this.density, !this.isInputReady());
+        })
+        .onDragMove((ev: DragEvent) => {
+          DragBridge.onMove(1, ev, this.density, !this.isInputReady());
+        })
+        .onDragLeave(() => {
+          DragBridge.onLeave(1);
+        })
+        .onDrop((ev: DragEvent) => {
+          DragBridge.onDrop(1, ev, this.density, !this.isInputReady(), this.isInputReady());
         })
 
       if (this.status.length > 0) {

@@ -160,6 +160,7 @@ type
        const APopupParent: TCustomForm); override;
     {$endif}
     class procedure SetIcon(const AForm: TCustomForm; const Small, Big: HICON); override;
+    class procedure SetAllowDropFiles(const AForm: TCustomForm; AValue: Boolean); override;
     class procedure SetShowInTaskbar(const AForm: TCustomForm; const AValue: TShowInTaskbar); override;
     class procedure ShowModal(const ACustomForm: TCustomForm); override;
     class procedure CloseModal(const ACustomForm: TCustomForm); override;
@@ -207,7 +208,8 @@ type
 implementation
 
 {$ifdef CD_Wayland}
-uses customdrawnwaylandfont;
+uses customdrawnwaylandfont
+  {$ifdef OHOS}, ohosdraglcl{$endif};
 {$endif}
 
 {$ifdef CD_Windows}

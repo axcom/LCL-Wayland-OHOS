@@ -117,10 +117,24 @@ type
     AOffset, ALength: Int64; AUri: PChar; AData: Pointer;
     ADataLen: LongInt); cdecl;
 
+  { Source-side drag start (v6 reserved slot drag_start).
+    ADataJson: text/html/files/uris/...; AExtraJson: {"surfaceId":N,...}.
+    Returns the host drag session id (> 0) or 0 when unavailable. }
+  TWLHostDragStartProc = function(ADataJson, AExtraJson: PChar): Int64; cdecl;
+
+  { Per-window drop enable switch (v6 reserved slot set_dnd_enabled).
+    ASurfaceId is the client wl_surface id (TWaylandWindowInfo.Surface.Id). }
+  TWLHostSetDndEnabledProc = procedure(ASurfaceId, AEnabled: LongInt); cdecl;
+
   { Pascal -> host callbacks declared in TWLClientApi's v2 fixed slots. }
   TWLClientFilePickerResultProc = procedure(AReqId: LongInt; AJson: PChar); cdecl;
   TWLClientFileIoResultProc = procedure(AReqId: LongInt; AJson: PChar;
     AData: Pointer; ADataLen: LongInt); cdecl;
+  TWLClientDragEventProc = procedure(ASurfaceId, AKind, AX, AY: LongInt;
+    ASummaryJson: PChar); cdecl;
+  TWLClientDragDropProc = function(ASurfaceId, AX, AY: LongInt;
+    ARecordsJson: PChar): LongInt; cdecl;
+  TWLClientDragEndProc = procedure(ASessionId: Int64; AResult: LongInt); cdecl;
 
   { Plain handler types used by the platform-neutral units (no `of object`). }
   TWLFilePickerResultHandler = procedure(AReqId: LongInt; AJson: PChar);
@@ -141,6 +155,13 @@ type
     "files":["/sandbox/path.pdf"],...}; returns 0 when the request was
     queued to ArkTS, negative on failure. }
   TWLHostPrintSubmitProc = function(AJson: PChar): LongInt; cdecl;
+
+  { Standalone drop-URI staging export wlhost_dnd_stage (dlsym, like
+    wlhost_print_submit): AReqId request id, AUri source URI, ADestJson
+    {"dest":"<abs path>","isDir":true|false}.  Blocks the calling worker
+    thread until ArkTS copied the file/folder or the host timed out.  Returns
+    a strdup'ed JSON {"code":0|-2|-3,...}; caller frees with libc free. }
+  TWLHostDndStageProc = function(AReqId: LongInt; AUri, ADestJson: PChar): PChar; cdecl;
 
   { Pascal -> host table.  v2 declares the full event table up front so
     the tray / picker / drag-and-drop services can be filled in without
@@ -252,10 +273,22 @@ function OHOSBridgeFileIo(AReqId, AOp, AArg: LongInt; AOffset, ALength: Int64;
   const AUri: string; AData: Pointer; ADataLen: LongInt): Boolean;
 function OHOSBridgeFileIoAvailable: Boolean;
 
+{ System drag-and-drop (v6 reserved host/client slots).  Source and target
+  capabilities are optional independently: an older host leaving the slots
+  nil only disables DnD. }
+function OHOSBridgeDragSourceAvailable: Boolean;
+function OHOSBridgeDragTargetAvailable: Boolean;
+function OHOSBridgeStartDrag(ASurfaceId: LongWord;
+  const ADataJson, AExtraJson: string): Int64;
+procedure OHOSBridgeSetDndEnabled(ASurfaceId: LongWord; AEnabled: Boolean);
+function OHOSBridgeDndStageAvailable: Boolean;
+function OHOSBridgeDndStage(AReqId: LongInt; const AUri,
+  ADestJson: string): string;
+
 implementation
 
 uses
-  lcl_ohos_system, customdrawnwaylandfont_ohos;
+  lcl_ohos_system, customdrawnwaylandfont_ohos, ohosdrag;
 
 { libc dynamic loader.  On OHOS musl the dl* functions live in libc; the
   FPC dynlibs unit would add another layer without buying anything here.
@@ -280,6 +313,9 @@ var
   WLHostPrintSubmitPtr: TWLHostPrintSubmitProc = nil;
   WLHostShowFilePicker: TWLHostShowFilePickerProc = nil;
   WLHostFileIo: TWLHostFileIoProc = nil;
+  WLHostDragStart: TWLHostDragStartProc = nil;
+  WLHostSetDndEnabled: TWLHostSetDndEnabledProc = nil;
+  WLHostDndStagePtr: TWLHostDndStageProc = nil;
   WLFilePickerResultHandler: TWLFilePickerResultHandler = nil;
   WLFileIoResultHandler: TWLFileIoResultHandler = nil;
   WLClientApiTable: TWLClientApi;
@@ -304,6 +340,43 @@ procedure WLFileIoResultCallback(AReqId: LongInt; AJson: PChar;
 begin
   if Assigned(WLFileIoResultHandler) then
     WLFileIoResultHandler(AReqId, AJson, AData, ADataLen);
+end;
+
+{ DnD bridge callbacks.  These run on the JS/ArkTS UI thread: copy the UTF-8
+  payload into the thread-safe ohosdrag queue and return immediately.  Never
+  call LCL or wait for the Pascal UI thread here. }
+procedure WLClientDragEventCallback(ASurfaceId, AKind, AX, AY: LongInt;
+  ASummaryJson: PChar); cdecl;
+var
+  S: string;
+begin
+  if ASurfaceId <= 0 then Exit;
+  if ASummaryJson <> nil then
+  begin
+    S := string(AnsiString(ASummaryJson));
+    if Length(S) > OHOSDragMaxSummaryBytes then Exit;
+  end
+  else
+    S := '';
+  OHOSDragEnqueueHover(LongWord(ASurfaceId), AKind, AX, AY, S);
+end;
+
+function WLClientDragDropCallback(ASurfaceId, AX, AY: LongInt;
+  ARecordsJson: PChar): LongInt; cdecl;
+var
+  S: string;
+begin
+  Result := 0;
+  if (ASurfaceId <= 0) or (ARecordsJson = nil) then Exit;
+  S := string(AnsiString(ARecordsJson));
+  if Length(S) > OHOSDragMaxRecordsBytes then Exit;
+  if OHOSDragEnqueueDrop(LongWord(ASurfaceId), AX, AY, S) then
+    Result := (1 shl OHOS_DROP_ACCEPT_SHIFT) or OHOS_DROP_ACTION_COPY;
+end;
+
+procedure WLClientDragEndCallback(ASessionId: Int64; AResult: LongInt); cdecl;
+begin
+  OHOSDragEnqueueEnd(ASessionId, AResult);
 end;
 
 function WLHostTakeEvent: PChar; cdecl;
@@ -331,7 +404,12 @@ begin
   WLClientApiTable.version := WL_BRIDGE_VERSION;
   WLClientApiTable.file_picker_result := @WLFilePickerResultCallback;
   WLClientApiTable.file_io_result := @WLFileIoResultCallback;
+  WLClientApiTable.drag_event := @WLClientDragEventCallback;
+  WLClientApiTable.drag_process_drop := @WLClientDragDropCallback;
+  WLClientApiTable.drag_end := @WLClientDragEndCallback;
   WLClientApiTable.system_state_update := @WLSystemStateCallback;
+  { Drop anything queued by a previous bridge session. }
+  OHOSDragReset;
   FillChar(WLHostApiTable, SizeOf(WLHostApiTable), 0);
   if Init(WL_BRIDGE_VERSION, @WLClientApiTable, @WLHostApiTable) <> 0 then Exit;
 
@@ -369,11 +447,18 @@ begin
     library without it only disables the OHOS printing backend. }
   WLHostPrintSubmitPtr :=
     TWLHostPrintSubmitProc(dlsym(LibHandle, 'wlhost_print_submit'));
+  WLHostDndStagePtr :=
+    TWLHostDndStageProc(dlsym(LibHandle, 'wlhost_dnd_stage'));
   { Picker / file I/O slots are optional: a host without them leaves the
     helpers as no-ops and TOHOSFileStream refuses to open. }
   WLHostShowFilePicker :=
     TWLHostShowFilePickerProc(WLHostApiTable.show_file_picker);
   WLHostFileIo := TWLHostFileIoProc(WLHostApiTable.file_io);
+  { DnD slots are optional: an older host leaves them nil. }
+  WLHostDragStart :=
+    TWLHostDragStartProc(WLHostApiTable.drag_start);
+  WLHostSetDndEnabled :=
+    TWLHostSetDndEnabledProc(WLHostApiTable.set_dnd_enabled);
   { Optional complex-text shim, linked into libwlhost.  A host without it
     leaves the pointers nil and complex text falls back to the normal font
     path. }
@@ -522,6 +607,55 @@ end;
 function OHOSBridgeFileIoAvailable: Boolean;
 begin
   Result := Assigned(WLHostFileIo);
+end;
+
+function OHOSBridgeDragSourceAvailable: Boolean;
+begin
+  Result := Assigned(WLHostDragStart);
+end;
+
+function OHOSBridgeDragTargetAvailable: Boolean;
+begin
+  Result := Assigned(WLHostSetDndEnabled);
+end;
+
+function OHOSBridgeStartDrag(ASurfaceId: LongWord;
+  const ADataJson, AExtraJson: string): Int64;
+begin
+  Result := 0;
+  if (ASurfaceId = 0) or not Assigned(WLHostDragStart) then Exit;
+  if (Length(ADataJson) = 0) or
+     (Length(ADataJson) > OHOSDragMaxStartJsonBytes) then Exit;
+  if Length(AExtraJson) = 0 then Exit;
+  Result := WLHostDragStart(PChar(ADataJson), PChar(AExtraJson));
+end;
+
+procedure OHOSBridgeSetDndEnabled(ASurfaceId: LongWord; AEnabled: Boolean);
+begin
+  if (ASurfaceId = 0) or not Assigned(WLHostSetDndEnabled) then Exit;
+  WLHostSetDndEnabled(ASurfaceId, Ord(AEnabled));
+end;
+
+function OHOSBridgeDndStageAvailable: Boolean;
+begin
+  Result := Assigned(WLHostDndStagePtr);
+end;
+
+function OHOSBridgeDndStage(AReqId: LongInt; const AUri,
+  ADestJson: string): string;
+var
+  P: PChar;
+begin
+  Result := '';
+  if (AReqId <= 0) or (AUri = '') or (ADestJson = '') or
+     not Assigned(WLHostDndStagePtr) then Exit;
+  P := WLHostDndStagePtr(AReqId, PChar(AUri), PChar(ADestJson));
+  if P = nil then Exit;
+  try
+    Result := string(AnsiString(P));
+  finally
+    libc_free(P);
+  end;
 end;
 
 initialization

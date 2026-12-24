@@ -65,6 +65,9 @@ export interface HostCommand {
   length: number;
   payload: string;
   data?: ArrayBuffer;
+  windowId?: number;
+  sessionId?: number;
+  extra?: string;
 }
 export const setHostCommandCallback: (cb: (cmd: HostCommand) => void) => void;
 // Picker result from ArkTS (FilePicker.ets): resultJson is
@@ -74,3 +77,17 @@ export const notifyFilePickerResult: (reqId: number, resultJson: string) => bool
 // '{"code":0,"errCode":0,"handle":1,"n":123,"size":456}', data is the read
 // payload (optional). Returns true when delivered to the waiting request.
 export const notifyFileIoResult: (reqId: number, resultJson: string, data?: ArrayBuffer) => boolean;
+
+// DnD (bridge v6 reserved slots):
+//  - notifyDragEvent: enter/move/leave; x/y are surface-local physical px.
+//  - notifyDragDrop: synchronous; returns (accept << 8) | action (0 = rejected).
+//  - notifyDragEnd: source drag session callback result (0 failed, 1 ok, 2 canceled).
+//  - isDndEnabled: whether the window currently accepts system drops.
+export const notifyDragEvent: (waylandId: number, kind: number, x: number, y: number,
+                               summaryJson: string) => void;
+export const notifyDragDrop: (waylandId: number, x: number, y: number,
+                              recordsJson: string) => number;
+export const notifyDragEnd: (sessionId: number, result: number) => void;
+export const isDndEnabled: (waylandId: number) => boolean;
+// DndStaging result for a wlhost_dnd_stage request (HostCommand type 7).
+export const notifyDndStageResult: (reqId: number, resultJson: string) => boolean;

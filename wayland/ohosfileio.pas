@@ -96,10 +96,9 @@ function WLUriToLocalFile(const AUri, ACacheDir: string): string;
 
 implementation
 
-{$ifdef OHOS}
 uses
-  lcl_ohos_bridge;
-{$endif}
+  SyncObjs
+  {$ifdef OHOS}, lcl_ohos_bridge{$endif};
 
 type
   TFileIoReply = record
@@ -122,6 +121,11 @@ var
   FPickerResult: TWLFilePickerResult;
   FCurrentReply: PFileIoReply = nil;
   FCurrentReplyReqId: LongInt = 0;
+  { HostFileIo is a synchronous request/response keyed by reqId, but the
+    Pascal-side dispatch variables above hold one active request.  Serialize
+    calls so a background drop-staging thread and a UI Picker/Stream operation
+    cannot overwrite each other's reply slot. }
+  FFileIoCallLock: TCriticalSection = nil;
 
 { ------------------------------------------------------------------ }
 { Picker                                                             }
@@ -307,15 +311,20 @@ begin
   AReply.Size := -1;
 {$ifdef OHOS}
   if not WLFileIoAvailable then Exit;
-  ReqId := WLNextRequestId;
-  FCurrentReply := @AReply;
-  FCurrentReplyReqId := ReqId;
+  if FFileIoCallLock <> nil then FFileIoCallLock.Enter;
   try
-    Posted := OHOSBridgeFileIo(ReqId, Ord(AOp), AArg, AOffset, ALength,
-      AUri, AData, ADataLen);
+    ReqId := WLNextRequestId;
+    FCurrentReply := @AReply;
+    FCurrentReplyReqId := ReqId;
+    try
+      Posted := OHOSBridgeFileIo(ReqId, Ord(AOp), AArg, AOffset, ALength,
+        AUri, AData, ADataLen);
+    finally
+      FCurrentReply := nil;
+      FCurrentReplyReqId := 0;
+    end;
   finally
-    FCurrentReply := nil;
-    FCurrentReplyReqId := 0;
+    if FFileIoCallLock <> nil then FFileIoCallLock.Leave;
   end;
   if not Posted then Exit;
   Result := AReply.Received and (AReply.Code = 0);
@@ -712,12 +721,14 @@ begin
 end;
 
 initialization
+  FFileIoCallLock := TCriticalSection.Create;
   WLSystemSetOnPickerResult(@WLPickerResultDispatch);
 {$ifdef OHOS}
   OHOSBridgeSetFileIoResultHandler(@WLFileIoResultDispatch);
 {$endif}
 finalization
   WLSystemSetOnPickerResult(nil);
+  FreeAndNil(FFileIoCallLock);
 {$ifdef OHOS}
   OHOSBridgeSetFileIoResultHandler(nil);
 {$endif}

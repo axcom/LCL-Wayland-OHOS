@@ -1634,6 +1634,7 @@ begin
     WLSystemPump exits immediately while the unit is not ready. }
   {$ifdef OHOS}
   WLSystemPump;
+  OHOSDragPump;
   {$endif}
   { Low-frequency fallback for host-side moves/maximize changes that do
     not produce any Wayland input event (for example an OHOS title-bar

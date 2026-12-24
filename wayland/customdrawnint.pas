@@ -759,7 +759,7 @@ uses
 ////////////////////////////////////////////////////
   Win32Extra,}
   customdrawnprivate,
-  {$ifdef OHOS}lcl_ohos_system,{$endif}
+  {$ifdef OHOS}lcl_ohos_system, ohosdraglcl,{$endif}
   LCLMessageGlue;
 
 { Temporary diagnostics: write to the app files directory because stderr is

@@ -25,7 +25,7 @@ uses
   tyControls.ActivityIndicator, tyControls.Rating, tyControls.Sparkline,
   tyControls.Chart, tyControls.Grid, tyControls.StyleModel,
   Printers, OSPrinters, PrintersDlgs,
-  lcl_ohos_system, ohosfileio;
+  {$IFDEF OHOS}lcl_ohos_system, ohosfileio, ohosdrag, ohosdraglcl{$ENDIF};
 type
 
   { TDemoMainForm — ALL controls live in the designer (mainform.lfm), including the docked
@@ -247,6 +247,12 @@ type
     procedure ReplaceDlgReplace(Sender: TObject);
     procedure ProgressDlgCancel(Sender: TObject);
   private
+    {$IFDEF OHOS}
+    { OHOS system drag-and-drop demo: drag EditName text onto TyEdit1. }
+    FEditDragArmed: Boolean;
+    FEditDragStart: TPoint;
+    FEditDragText: string;
+    {$ENDIF}
     function ThemeDir: string;
     procedure InitThemes;
     procedure InitColTree;
@@ -267,6 +273,16 @@ type
     procedure ShowFileResult(const AText: string);
     procedure CheckStreamStep(var APassed, AFailed: Integer; AOk: Boolean;
       const AName, ADetail: string);
+    {$IFDEF OHOS}
+    procedure EditNameMouseDown(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure EditNameMouseMove(Sender: TObject; Shift: TShiftState; X, Y: Integer);
+    procedure EditNameMouseUp(Sender: TObject; Button: TMouseButton;
+      Shift: TShiftState; X, Y: Integer);
+    procedure TyEdit1DragOver(Sender, Source: TObject; X, Y: Integer;
+      State: TDragState; var Accept: Boolean);
+    procedure TyEdit1DragDrop(Sender, Source: TObject; X, Y: Integer);
+    {$ENDIF}
   public
     procedure BtnNewClick(Sender: TObject);
   end;
@@ -411,7 +427,86 @@ begin
   tbBtnNew.OnClick := @BtnNewClick;
   if Printer is TOHOSPrinter then
     TOHOSPrinter(Printer).OnPrintJobResult := @PrintJobResult;
+  {$IFDEF OHOS}
+  // System drag-and-drop self-test: EditName (source text) -> TyEdit1 (drop target).
+  // The window-level switch must be on for control-level OnDragOver/OnDragDrop.
+  // AllowDropFiles is flushed to the host by DoCreateHandle once the surface
+  // exists (a SetAllowDropFiles call in FormCreate would be too early).
+  AllowDropFiles := True;
+  WLSetFormDndEnabled(Self, True);
+  EditName.OnMouseDown := @EditNameMouseDown;
+  EditName.OnMouseMove := @EditNameMouseMove;
+  EditName.OnMouseUp := @EditNameMouseUp;
+  TyEdit1.OnDragOver := @TyEdit1DragOver;
+  TyEdit1.OnDragDrop := @TyEdit1DragDrop;
+  {$ENDIF}
 end;
+
+{$IFDEF OHOS}
+procedure TDemoMainForm.EditNameMouseDown(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  // Fired from inherited MouseDown BEFORE TTyEdit moves the caret/collapses the
+  // selection, so this is the place to capture the selected text.  Only an
+  // existing selection arms a system drag; a plain press starts a new selection.
+  FEditDragText := '';
+  FEditDragArmed := False;
+  if (Button = mbLeft) and EditName.HasSelection then
+  begin
+    FEditDragText := EditName.SelText;
+    FEditDragArmed := FEditDragText <> '';
+  end;
+  FEditDragStart := Point(X, Y);
+end;
+
+procedure TDemoMainForm.EditNameMouseMove(Sender: TObject; Shift: TShiftState;
+  X, Y: Integer);
+var
+  Data: TOHOSDragData;
+begin
+  if not FEditDragArmed then Exit;
+  if not (ssLeft in Shift) then
+  begin
+    FEditDragArmed := False;
+    Exit;
+  end;
+  if (Abs(X - FEditDragStart.X) < 5) and (Abs(Y - FEditDragStart.Y) < 5) then Exit;
+  FEditDragArmed := False;
+  if FEditDragText = '' then Exit;
+  Data := Default(TOHOSDragData);
+  Data.Text := FEditDragText;
+  Data.Actions := 1;          // copy only
+  Data.DefaultAction := 1;
+  Data.PreviewText := FEditDragText;
+  WLSystemDiag('demo drag: start selected text length=' + IntToStr(Length(Data.Text)) +
+    ' text=' + Data.Text);
+  if WLStartSystemDrag(Self, Data) = 0 then
+    WLSystemDiag('demo drag: WLStartSystemDrag returned 0');
+end;
+
+procedure TDemoMainForm.EditNameMouseUp(Sender: TObject; Button: TMouseButton;
+  Shift: TShiftState; X, Y: Integer);
+begin
+  FEditDragArmed := False;
+  FEditDragText := '';
+end;
+
+procedure TDemoMainForm.TyEdit1DragOver(Sender, Source: TObject; X, Y: Integer;
+  State: TDragState; var Accept: Boolean);
+begin
+  Accept := (Source is TWLDropDragObject) and
+            TWLDropDragObject(Source).HasFormat('text/plain');
+end;
+
+procedure TDemoMainForm.TyEdit1DragDrop(Sender, Source: TObject; X, Y: Integer);
+begin
+  if Source is TWLDropDragObject then
+  begin
+    TyEdit1.Text := TWLDropDragObject(Source).Text;
+    WLSystemDiag('demo drag: dropped text=' + TyEdit1.Text);
+  end;
+end;
+{$ENDIF}
 
 procedure TDemoMainForm.MnuFilePrintClick(Sender: TObject);
 var

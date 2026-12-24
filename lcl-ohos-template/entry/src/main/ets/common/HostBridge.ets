@@ -14,7 +14,11 @@ import { hilog } from '@kit.PerformanceAnalysisKit';
 import wlhost from 'libwlhost.so';
 import { FileIo } from './FileIo';
 import { showFilePicker } from './FilePicker';
-import { HostCommand, HC_FILE_PICKER, HC_FILE_IO } from './HostCommand';
+import { DragBridge } from './DragBridge';
+import { DndStaging } from './DndStaging';
+import {
+  HostCommand, HC_FILE_PICKER, HC_FILE_IO, HC_DRAG_START, HC_DND_STAGE
+} from './HostCommand';
 
 const DOMAIN = 0x0000;
 const TAG = 'LCLBridge';
@@ -54,6 +58,11 @@ export class HostBridge {
         });
       } else if (cmd.type === HC_FILE_IO) {
         FileIo.handleFileIo(cmd);
+      } else if (cmd.type === HC_DRAG_START) {
+        DragBridge.startDrag(cmd.windowId ?? 0, cmd.sessionId ?? 0,
+                             cmd.payload ?? '', cmd.extra ?? '');
+      } else if (cmd.type === HC_DND_STAGE) {
+        DndStaging.handleCommand(cmd);
       } else {
         hilog.warn(DOMAIN, TAG, 'unknown host command type=%{public}d', cmd.type);
       }
@@ -64,7 +73,23 @@ export class HostBridge {
         HostBridge.failPicker(cmd.reqId);
       } else if (cmd.type === HC_FILE_IO) {
         HostBridge.failFileIo(cmd.reqId);
+      } else if (cmd.type === HC_DRAG_START) {
+        const sid = cmd.sessionId ?? 0;
+        if (sid > 0) {
+          try { wlhost.notifyDragEnd(sid, 2); } catch (_e) {}
+        }
+      } else if (cmd.type === HC_DND_STAGE) {
+        HostBridge.failDndStage(cmd.reqId);
       }
+    }
+  }
+
+  private static failDndStage(reqId: number): void {
+    try {
+      wlhost.notifyDndStageResult(reqId, '{"code":-2,"errCode":0}');
+    } catch (e) {
+      hilog.error(DOMAIN, TAG, 'stage fallback notify failed: %{public}s',
+        JSON.stringify(e));
     }
   }
 

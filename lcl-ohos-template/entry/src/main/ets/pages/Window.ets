@@ -3,6 +3,7 @@ import { display } from '@kit.ArkUI';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { OH2EVDEV, MOD_SHIFT, MOD_CTRL, MOD_ALT, MOD_SUPER, mapMouseButton, ohosKeyToUnicode } from '../common/KeyMap';
 import { WindowRegistry } from '../common/WindowRegistry';
+import { DragBridge } from '../common/DragBridge';
 import { ImeBridge } from '../common/ImeBridge';
 import { modsFromEvent, noteAltUse } from '../common/ModifierState';
 import {
@@ -122,6 +123,14 @@ struct WindowPage {
         this.startupHidden = false;
         if (!this.isSub) this.dismissSplash();
       });
+      try {
+        const wid = this.waylandId;
+        DragBridge.registerWindow(wid, this.getUIContext(), () => {
+          this.DragPreviewBuilder();
+        });
+      } catch (e) {
+        hilog.error(DOMAIN, TAG, 'DragBridge.registerWindow failed: %{public}s', JSON.stringify(e));
+      }
     }
     hilog.info(DOMAIN, TAG, 'page appear id=%{public}d density=%{public}s sub=%{public}d',
                this.waylandId, String(this.density), this.isSub ? 1 : 0);
@@ -195,11 +204,32 @@ struct WindowPage {
   aboutToDisappear(): void {
     this.clearSplashTimer();
     WindowRegistry.unregisterPageReveal(this.waylandId);
+    DragBridge.unregisterWindow(this.waylandId);
     ImeBridge.disable(this.waylandId);
     if (this.started) {
       try { wlhost.detachWindow(this.waylandId); } catch (_e) {}
       this.started = false;
     }
+  }
+
+  @Builder
+  DragPreviewBuilder() {
+    Column() {
+      Text(DragBridge.getPreviewText(this.waylandId))
+        .fontSize(12)
+        .fontColor(Color.White)
+        .maxLines(1)
+        .textOverflow({ overflow: TextOverflow.Ellipsis })
+        .width('100%')
+        .textAlign(TextAlign.Center)
+    }
+    .width(132)
+    .height(38)
+    .padding({ left: 10, right: 10 })
+    .borderRadius(10)
+    .backgroundColor('#CC2F6FED')
+    .justifyContent(FlexAlign.Center)
+    .alignItems(HorizontalAlign.Center)
   }
 
   build() {
@@ -296,6 +326,7 @@ struct WindowPage {
           const x = t.x as number;
           const y = t.y as number;
           if (event.type === TouchType.Down) {
+            DragBridge.notePointerId(this.waylandId, t.id as number);
             WindowRegistry.noteMousePress(this.waylandId, t.displayX as number,
                                           t.displayY as number, this.density);
             this.pointer(0, x, y, 0x110, 0);
@@ -320,6 +351,22 @@ struct WindowPage {
         .onKeyEvent((event: KeyEvent): boolean => {
           if (!this.started || this.inputBlockedByCurtain()) return false;
           return this.sendKey(event);
+        })
+        .allowDrop(DragBridge.allowDropTypes())
+        .onDragEnter((ev: DragEvent) => {
+          DragBridge.onEnter(this.waylandId, ev, this.density,
+                             this.inputBlockedByCurtain());
+        })
+        .onDragMove((ev: DragEvent) => {
+          DragBridge.onMove(this.waylandId, ev, this.density,
+                            this.inputBlockedByCurtain());
+        })
+        .onDragLeave(() => {
+          DragBridge.onLeave(this.waylandId);
+        })
+        .onDrop((ev: DragEvent) => {
+          DragBridge.onDrop(this.waylandId, ev, this.density,
+                            this.inputBlockedByCurtain(), this.isInputReady());
         })
 
       if (this.status.length > 0) {
