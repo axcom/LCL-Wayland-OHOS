@@ -75,6 +75,14 @@ interface ContentOrigin {
   top: number;
 }
 
+/** SubWindowOptions plus zLevelAboveParentLoosened, which API 23 type
+  * definitions do not declare (added in API 26).  Declaring it on a local
+  * extension lets the same source compile against API 23; older runtimes
+  * ignore the unknown field, newer ones honor it for system title buttons. */
+interface SubWindowOptionsCompat extends window.SubWindowOptions {
+  zLevelAboveParentLoosened?: boolean;
+}
+
 /** Position of a subwindow relative to its parent's content origin. */
 interface SubRelativeRect {
   x: number;
@@ -2186,7 +2194,7 @@ export class WindowRegistry {
         'createSub id=%{public}d parent=%{public}d popup=%{public}s floating=%{public}s rel=%{public}d,%{public}d init=%{public}d,%{public}d abs=%{public}d,%{public}d %{public}dx%{public}d',
         e.id, ownerId, e.popup === true ? '1' : '0', floating ? '1' : '0',
         relLeft, relTop, initLeft, initTop, absLeft, absTop, width, height);
-      const options: window.SubWindowOptions = {
+      const options: SubWindowOptionsCompat = {
         title: floating ? (e.title ?? '') : '',
         decorEnabled: false,
         isModal: e.modal === true,

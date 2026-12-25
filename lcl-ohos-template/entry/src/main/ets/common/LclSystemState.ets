@@ -1203,10 +1203,16 @@ function printerPreferencesSummary(info: print.PrinterInformation | null): strin
     parts.push('orientation=' + String(Number(pref.defaultOrientation)));
   }
   if (pref.borderless === true) parts.push('borderless');
-  if (pref.defaultColorMode !== undefined && pref.defaultColorMode !== null) {
-    parts.push('color=' + String(Number(pref.defaultColorMode)));
+  // defaultColorMode and defaultCollate were added to PrinterPreferences
+  // in API 24.  Read them through a record view so the same source compiles
+  // against API 23 while newer devices still report them.
+  const prefExtra = pref as Record<string, Object>;
+  const defaultColorMode = prefExtra['defaultColorMode'];
+  if (typeof defaultColorMode === 'number') {
+    parts.push('color=' + String(defaultColorMode));
   }
-  if (pref.defaultCollate === true) parts.push('collate');
+  const defaultCollate = prefExtra['defaultCollate'];
+  if (defaultCollate === true) parts.push('collate');
   let out = parts.join(';');
   if (out.length > 256) out = out.slice(0, 256);
   return out;
