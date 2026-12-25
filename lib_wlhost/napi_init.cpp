@@ -76,6 +76,12 @@ static constexpr size_t kFileIoMaxDataBytes = 1024 * 1024;
 static constexpr int kFileIoTimeoutMs = 30000;
 static constexpr int32_t kHostCmdFilePicker = 4;
 static constexpr int32_t kHostCmdFileIo = 5;
+static constexpr int32_t kHostCmdDragStart = 6;
+static constexpr int32_t kHostCmdDndStage = 7;
+static constexpr int kDndStageTimeoutMs = 120000;
+static constexpr size_t kDragStartMaxJsonBytes = 2 * 1024 * 1024;
+static constexpr size_t kDragSummaryMaxBytes = 16 * 1024;
+static constexpr size_t kDragDropMaxJsonBytes = 4 * 1024 * 1024;
 
 struct QueuedEvent {
     std::string kind;   // "snapshot" | "delta" | "want" | "print" | "picker"
@@ -91,9 +97,12 @@ struct HostCommand {
     int32_t reqId = 0;
     int32_t x = 0;
     int32_t y = 0;
+    int32_t windowId = 0;
+    int64_t sessionId = 0;
     int64_t offset = 0;
     int64_t length = 0;
     std::string payload;
+    std::string extra;
     std::vector<uint8_t> data;
     bool hasData = false;
 };
@@ -124,6 +133,14 @@ typedef void (*WlFileIoResultFn)(int32_t reqId, const char* json,
 // g_clientFileIoResult synchronously from HostFileIo().
 WlFilePickerResultFn g_clientFilePickerResult = nullptr;
 WlFileIoResultFn g_clientFileIoResult = nullptr;
+// DnD bridge callbacks (v6 reserved slots).  All three are invoked on the
+// JS/ArkTS UI thread and only enqueue/copy inside Pascal.
+WlDragEventFn g_clientDragEvent = nullptr;
+WlDragProcessDropFn g_clientDragProcessDrop = nullptr;
+WlDragEndFn g_clientDragEnd = nullptr;
+std::mutex g_dndMutex;
+std::unordered_map<uint32_t, bool> g_dndBySurface;  // wl_surface id -> enabled
+std::atomic<int64_t> g_nextDragSession{1};
 std::mutex g_launchMutex;
 LaunchInfo g_launchInfo;
 napi_threadsafe_function g_windowTsfn = nullptr;
@@ -140,6 +157,15 @@ std::mutex g_fileIoMutex;
 std::condition_variable g_fileIoCv;
 std::unordered_map<int32_t, FileIoPending> g_fileIoMap;
 bool g_fileIoShutdown = false;
+// Drop-URI staging request table (wlhost_dnd_stage, worker-thread blocking).
+struct DndStagePending {
+    bool done = false;
+    std::string json;
+};
+std::mutex g_dndStageMutex;
+std::condition_variable g_dndStageCv;
+std::unordered_map<int32_t, DndStagePending> g_dndStageMap;
+bool g_dndStageShutdown = false;
 // ArkTS reports the screen geometry of each OHOS window (windowRect plus
 // the XComponent content rect).  The Pascal widgetset reads it through
 // lcl_bridge_init's get_window_metrics entry; the map is written by the
@@ -809,6 +835,12 @@ void HostCommandTsfn(napi_env env, napi_value jsCb, void*, void* data) {
     setInt32("y", cmd->y);
     setInt64("offset", cmd->offset);
     setInt64("length", cmd->length);
+    setInt32("windowId", cmd->windowId);
+    setInt64("sessionId", cmd->sessionId);
+    napi_value extra = nullptr;
+    if (napi_create_string_utf8(env, cmd->extra.c_str(), cmd->extra.size(), &extra) == napi_ok) {
+        napi_set_named_property(env, obj, "extra", extra);
+    }
     napi_value payload = nullptr;
     if (napi_create_string_utf8(env, cmd->payload.c_str(),
                                 cmd->payload.size(), &payload) == napi_ok) {
@@ -1054,10 +1086,13 @@ extern "C" void HostWindowResizeCallback(uint32_t surfaceId, int w, int h) {
 // Exposed through lcl_bridge_init's host table.  csd != 0 means the LCL
 // form uses BorderStyle = bsNone and draws its own title bar; the OHOS
 // host then hides the system window buttons for that window.
-extern "C" void HostWindowDecorCallback(uint32_t surfaceId, int csd) {
-    OH_LOG_INFO(LOG_APP, "host decor request surface=%{public}u csd=%{public}d",
-                surfaceId, csd);
-    WaylandServer::GetInstance()->SetToplevelCsdBySurface(surfaceId, csd != 0);
+// Decor flags from Pascal: bit0 = csd (BorderStyle = bsNone), bit1 = maximize
+// button not offered.  bit1 defaults to 0 so older clients report maximize.
+extern "C" void HostWindowDecorCallback(uint32_t surfaceId, int flags) {
+    OH_LOG_INFO(LOG_APP, "host decor request surface=%{public}u flags=%{public}d",
+                surfaceId, flags);
+    WaylandServer::GetInstance()->SetToplevelCsdBySurface(
+      surfaceId, (flags & 1) != 0, (flags & 2) != 0);
 }
 
 // Explicit client-side window position request (LCL SetBounds).  Pascal
@@ -1397,6 +1432,12 @@ void StopInternal() {
         g_fileIoMap.clear();
     }
     g_fileIoCv.notify_all();
+    {
+        std::lock_guard<std::mutex> lk(g_dndStageMutex);
+        g_dndStageShutdown = true;
+        g_dndStageMap.clear();
+    }
+    g_dndStageCv.notify_all();
     if (!g_started.exchange(false)) return;
     OH_LOG_INFO(LOG_APP, "stopping");
     WaylandServer* server = WaylandServer::GetInstance();
@@ -1414,6 +1455,13 @@ void StopInternal() {
         g_clientSystemStateUpdate = nullptr;
         g_clientFilePickerResult = nullptr;
         g_clientFileIoResult = nullptr;
+        g_clientDragEvent = nullptr;
+        g_clientDragProcessDrop = nullptr;
+        g_clientDragEnd = nullptr;
+    }
+    {
+        std::lock_guard<std::mutex> lk(g_dndMutex);
+        g_dndBySurface.clear();
     }
     if (!g_socketPath.empty()) unlink(g_socketPath.c_str());
     g_socketPath.clear();
@@ -1834,7 +1882,252 @@ napi_value Version(napi_env env, napi_callback_info) {
     return MakeString(env, "2");
 }
 
+// ── DnD helpers (JS/NAPI thread) ─────────────────────────────────────
+bool IsSurfaceDndEnabled(uint32_t surfaceId) {
+    if (surfaceId == 0) return false;
+    std::lock_guard<std::mutex> lk(g_dndMutex);
+    auto it = g_dndBySurface.find(surfaceId);
+    return it != g_dndBySurface.end() && it->second;
+}
+
+// Minimal integer field reader for extraJson ({"surfaceId": 123, ...}).
+bool ReadJsonUIntField(const std::string& s, const char* key, uint32_t* out) {
+    if (out == nullptr || key == nullptr) return false;
+    std::string needle = std::string("\"") + key + "\"";
+    size_t p = s.find(needle);
+    if (p == std::string::npos) return false;
+    p += needle.size();
+    while (p < s.size() && (s[p] == ' ' || s[p] == '\t' || s[p] == '\r' || s[p] == '\n')) ++p;
+    if (p >= s.size() || s[p] != ':') return false;
+    ++p;
+    while (p < s.size() && (s[p] == ' ' || s[p] == '\t' || s[p] == '\r' || s[p] == '\n')) ++p;
+    if (p >= s.size() || s[p] < '0' || s[p] > '9') return false;
+    uint64_t v = 0;
+    while (p < s.size() && s[p] >= '0' && s[p] <= '9') {
+        v = v * 10 + (uint64_t)(s[p] - '0');
+        if (v > 0xFFFFFFFFull) return false;
+        ++p;
+    }
+    *out = (uint32_t)v;
+    return true;
+}
+
+napi_value NotifyDragEvent(napi_env env, napi_callback_info info) {
+    size_t argc = 5;
+    napi_value args[5] = {nullptr, nullptr, nullptr, nullptr, nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 5) return Undefined(env);
+    uint32_t windowId = (uint32_t)GetInt(env, args[0]);
+    int32_t kind = GetInt(env, args[1]);
+    int32_t x = (int32_t)std::lround(GetDouble(env, args[2]));
+    int32_t y = (int32_t)std::lround(GetDouble(env, args[3]));
+    std::string summary = GetString(env, args[4]);
+    if (summary.size() > kDragSummaryMaxBytes) return Undefined(env);
+    uint32_t surfaceId = WaylandServer::GetInstance()->SurfaceIdForWindow(windowId);
+    if (surfaceId == 0 || !IsSurfaceDndEnabled(surfaceId)) return Undefined(env);
+    WlDragEventFn cb = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(g_eventMutex);
+        cb = g_clientDragEvent;
+    }
+    if (cb != nullptr) cb(surfaceId, kind, x, y, summary.c_str());
+    return Undefined(env);
+}
+
+napi_value NotifyDragDrop(napi_env env, napi_callback_info info) {
+    size_t argc = 4;
+    napi_value args[4] = {nullptr, nullptr, nullptr, nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    int32_t packed = 0;
+    if (argc >= 4) {
+        uint32_t windowId = (uint32_t)GetInt(env, args[0]);
+        int32_t x = (int32_t)std::lround(GetDouble(env, args[1]));
+        int32_t y = (int32_t)std::lround(GetDouble(env, args[2]));
+        std::string records = GetString(env, args[3]);
+        uint32_t surfaceId = WaylandServer::GetInstance()->SurfaceIdForWindow(windowId);
+        if (surfaceId != 0 && IsSurfaceDndEnabled(surfaceId) &&
+            records.size() <= kDragDropMaxJsonBytes) {
+            WlDragProcessDropFn cb = nullptr;
+            {
+                std::lock_guard<std::mutex> lk(g_eventMutex);
+                cb = g_clientDragProcessDrop;
+            }
+            if (cb != nullptr) packed = cb(surfaceId, x, y, records.c_str());
+        }
+        OH_LOG_INFO(LOG_APP,
+                    "notifyDragDrop: window=%{public}u surface=%{public}u bytes=%{public}zu packed=%{public}d",
+                    windowId, surfaceId, records.size(), packed);
+    }
+    napi_value r = nullptr;
+    napi_create_int32(env, packed, &r);
+    return r;
+}
+
+napi_value NotifyDragEnd(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2] = {nullptr, nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    int64_t sid = 0;
+    int32_t result = 2;
+    if (argc >= 1) napi_get_value_int64(env, args[0], &sid);
+    if (argc >= 2) napi_get_value_int32(env, args[1], &result);
+    WlDragEndFn cb = nullptr;
+    {
+        std::lock_guard<std::mutex> lk(g_eventMutex);
+        cb = g_clientDragEnd;
+    }
+    if (cb != nullptr && sid > 0) cb(sid, result);
+    OH_LOG_INFO(LOG_APP, "notifyDragEnd: sid=%{public}lld result=%{public}d",
+                (long long)sid, result);
+    return Undefined(env);
+}
+
+napi_value IsDndEnabled(napi_env env, napi_callback_info info) {
+    size_t argc = 1;
+    napi_value args[1] = {nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    uint32_t windowId = argc >= 1 ? (uint32_t)GetInt(env, args[0]) : 0;
+    uint32_t surfaceId = WaylandServer::GetInstance()->SurfaceIdForWindow(windowId);
+    return MakeBool(env, IsSurfaceDndEnabled(surfaceId));
+}
+
+// ArkTS DndStaging completion.  Fills the waiting wlhost_dnd_stage() entry.
+napi_value NotifyDndStageResult(napi_env env, napi_callback_info info) {
+    size_t argc = 2;
+    napi_value args[2] = {nullptr, nullptr};
+    napi_get_cb_info(env, info, &argc, args, nullptr, nullptr);
+    if (argc < 2) return MakeBool(env, false);
+    int32_t reqId = GetInt(env, args[0]);
+    std::string json = GetString(env, args[1]);
+    if (reqId <= 0 || json.size() > kFileIoMaxJsonBytes) return MakeBool(env, false);
+    bool found = false;
+    {
+        std::lock_guard<std::mutex> lk(g_dndStageMutex);
+        if (!g_dndStageShutdown) {
+            auto it = g_dndStageMap.find(reqId);
+            if (it != g_dndStageMap.end()) {
+                it->second.json = std::move(json);
+                it->second.done = true;
+                found = true;
+            }
+        }
+    }
+    if (found) g_dndStageCv.notify_all();
+    return MakeBool(env, found);
+}
+
 }  // namespace
+
+// ── DnD host-table entries (v6 reserved slots) ──────────────────────
+extern "C" __attribute__((visibility("default")))
+void HostSetDndEnabled(uint32_t surfaceId, int32_t enabled) {
+    if (surfaceId == 0) return;
+    {
+        std::lock_guard<std::mutex> lk(g_dndMutex);
+        g_dndBySurface[surfaceId] = (enabled != 0);
+    }
+    OH_LOG_INFO(LOG_APP, "set_dnd_enabled surface=%{public}u enabled=%{public}d",
+                surfaceId, enabled ? 1 : 0);
+}
+
+extern "C" __attribute__((visibility("default")))
+int64_t HostDragStart(const char* dataJson, const char* extraJson) {
+    if (dataJson == nullptr || extraJson == nullptr) return 0;
+    std::string data(dataJson);
+    std::string extra(extraJson);
+    if (data.empty() || data[0] != '{' || data.size() > kDragStartMaxJsonBytes) {
+        OH_LOG_WARN(LOG_APP, "drag_start: bad/oversize data bytes=%{public}zu", data.size());
+        return 0;
+    }
+    if (extra.size() > 16384) return 0;
+    uint32_t surfaceId = 0;
+    if (!ReadJsonUIntField(extra, "surfaceId", &surfaceId) || surfaceId == 0) {
+        OH_LOG_WARN(LOG_APP, "drag_start: extraJson missing surfaceId");
+        return 0;
+    }
+    uint32_t windowId = WaylandServer::GetInstance()->WindowIdForSurface(surfaceId);
+    if (windowId == 0) {
+        OH_LOG_WARN(LOG_APP, "drag_start: surface=%{public}u has no window", surfaceId);
+        return 0;
+    }
+    int64_t sid = g_nextDragSession.fetch_add(1);
+    HostCommand cmd;
+    cmd.type = kHostCmdDragStart;
+    cmd.sessionId = sid;
+    cmd.windowId = (int32_t)windowId;
+    cmd.payload = std::move(data);
+    cmd.extra = std::move(extra);
+    if (!PostHostCommand(std::move(cmd))) {
+        OH_LOG_WARN(LOG_APP, "drag_start: post failed sid=%{public}lld", (long long)sid);
+        return 0;
+    }
+    OH_LOG_INFO(LOG_APP, "drag_start: sid=%{public}lld surface=%{public}u window=%{public}u",
+                (long long)sid, surfaceId, windowId);
+    return sid;
+}
+
+// Standalone export (resolved via dlsym, like wlhost_print_submit) so the v6
+// bridge layout stays unchanged.  Called on a Pascal staging worker thread:
+// posts a HostCommand (type 7) to ArkTS and blocks until DndStaging replies
+// via notifyDndStageResult(), or the 120 s timeout expires.  Returns a
+// strdup'ed JSON object {"code":0|-2|-3,"errCode":...}; caller frees with
+// libc free().
+extern "C" __attribute__((visibility("default")))
+char* wlhost_dnd_stage(int32_t reqId, const char* uri, const char* destJson) {
+    auto errJson = [](int32_t code, int32_t errCode) {
+        std::string s = "{\"code\":" + std::to_string(code) +
+                        ",\"errCode\":" + std::to_string(errCode) + "}";
+        return strdup(s.c_str());
+    };
+    if (reqId <= 0 || uri == nullptr || uri[0] == '\0' || destJson == nullptr) {
+        return errJson(-2, 0);
+    }
+    std::string uriStr(uri);
+    std::string destStr(destJson);
+    if (uriStr.size() > 8192 || destStr.size() > 8192) return errJson(-2, 0);
+    {
+        std::lock_guard<std::mutex> lk(g_dndStageMutex);
+        if (g_dndStageShutdown) return errJson(-2, 0);
+        g_dndStageMap[reqId] = DndStagePending{};
+    }
+    HostCommand cmd;
+    cmd.type = kHostCmdDndStage;
+    cmd.reqId = reqId;
+    cmd.payload = std::move(uriStr);
+    cmd.extra = std::move(destStr);
+    if (!PostHostCommand(std::move(cmd))) {
+        std::lock_guard<std::mutex> lk(g_dndStageMutex);
+        g_dndStageMap.erase(reqId);
+        return errJson(-2, -4);
+    }
+    bool hasResult = false;
+    std::string result;
+    {
+        std::unique_lock<std::mutex> lk(g_dndStageMutex);
+        g_dndStageCv.wait_for(lk, std::chrono::milliseconds(kDndStageTimeoutMs), [&] {
+            if (g_dndStageShutdown) return true;
+            auto it = g_dndStageMap.find(reqId);
+            return it == g_dndStageMap.end() || it->second.done;
+        });
+        auto it = g_dndStageMap.find(reqId);
+        if (g_dndStageShutdown) {
+            if (it != g_dndStageMap.end()) g_dndStageMap.erase(it);
+            return errJson(-2, 0);
+        }
+        if (it != g_dndStageMap.end() && it->second.done) {
+            hasResult = true;
+            result = std::move(it->second.json);
+            g_dndStageMap.erase(it);
+        } else {
+            if (it != g_dndStageMap.end()) g_dndStageMap.erase(it);
+        }
+    }
+    if (!hasResult) {
+        OH_LOG_WARN(LOG_APP, "dnd_stage: timeout req=%{public}d", reqId);
+        return errJson(-3, 0);
+    }
+    return strdup(result.c_str());
+}
 
 // ── Host services: sandbox dirs and clipboard ────────────────────────
 // These are the v3 host-table entries reserved for the sandbox / clipboard
@@ -2143,6 +2436,10 @@ int32_t lcl_bridge_init(int32_t version, const WlClientApi* clientApi,
         reinterpret_cast<void*>(&HostShowFilePicker);
     hostApi->file_io =
         reinterpret_cast<void*>(&HostFileIo);
+    hostApi->drag_start =
+        reinterpret_cast<void*>(&HostDragStart);
+    hostApi->set_dnd_enabled =
+        reinterpret_cast<void*>(&HostSetDndEnabled);
 
     // Flush envelopes queued before the Pascal client connected.  Hold the
     // lock only to detach the queue and copy the callback pointer; invoke
@@ -2158,13 +2455,23 @@ int32_t lcl_bridge_init(int32_t version, const WlClientApi* clientApi,
             reinterpret_cast<WlFilePickerResultFn>(clientApi->file_picker_result);
         g_clientFileIoResult =
             reinterpret_cast<WlFileIoResultFn>(clientApi->file_io_result);
+        g_clientDragEvent =
+            reinterpret_cast<WlDragEventFn>(clientApi->drag_event);
+        g_clientDragProcessDrop =
+            reinterpret_cast<WlDragProcessDropFn>(clientApi->drag_process_drop);
+        g_clientDragEnd =
+            reinterpret_cast<WlDragEndFn>(clientApi->drag_end);
         updateFn = g_clientSystemStateUpdate;
         flushing.swap(g_eventQueue);
         g_eventBytes = 0;
     }
-    OH_LOG_INFO(LOG_APP, "lcl_bridge_init callbacks picker=%{public}d fileio=%{public}d",
+    OH_LOG_INFO(LOG_APP,
+                "lcl_bridge_init callbacks picker=%{public}d fileio=%{public}d drag=%{public}d/%{public}d/%{public}d",
                 clientApi->file_picker_result != nullptr ? 1 : 0,
-                clientApi->file_io_result != nullptr ? 1 : 0);
+                clientApi->file_io_result != nullptr ? 1 : 0,
+                clientApi->drag_event != nullptr ? 1 : 0,
+                clientApi->drag_process_drop != nullptr ? 1 : 0,
+                clientApi->drag_end != nullptr ? 1 : 0);
     if (updateFn != nullptr) {
         for (const QueuedEvent& ev : flushing) {
             updateFn(ev.json.c_str());
@@ -2231,6 +2538,11 @@ static napi_value Init(napi_env env, napi_value exports) {
         {"setHostCommandCallback", nullptr, SetHostCommandCallback, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"notifyFilePickerResult", nullptr, NotifyFilePickerResult, nullptr, nullptr, nullptr, napi_default, nullptr},
         {"notifyFileIoResult", nullptr, NotifyFileIoResult, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"notifyDragEvent", nullptr, NotifyDragEvent, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"notifyDragDrop", nullptr, NotifyDragDrop, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"notifyDragEnd", nullptr, NotifyDragEnd, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"isDndEnabled", nullptr, IsDndEnabled, nullptr, nullptr, nullptr, napi_default, nullptr},
+        {"notifyDndStageResult", nullptr, NotifyDndStageResult, nullptr, nullptr, nullptr, napi_default, nullptr},
     };
     napi_define_properties(env, exports, sizeof(desc) / sizeof(desc[0]), desc);
     return exports;

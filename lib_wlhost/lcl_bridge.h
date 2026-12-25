@@ -30,6 +30,27 @@ typedef void (*WlSystemStateUpdateFn)(const char* json);
 // releases it with libc free().  Returns NULL when the queue is empty.
 typedef char* (*WlTakeEventFn)(void);
 
+// Drag-and-drop callbacks (v6 reserved slots, implemented by the DnD plan):
+//   drag_event(surfaceId, kind, x, y, summaryJson)
+//     kind 0 = enter, 1 = move, 2 = leave; x/y are surface-local physical px.
+//   drag_process_drop(surfaceId, x, y, recordsJson) -> (accept << 8) | action
+//     Called synchronously on the JS thread; the Pascal trampoline only copies
+//     the payload into a bounded, thread-safe queue and returns immediately
+//     (0x101 = accepted/copy).  LCL dispatch happens later on the UI thread.
+//   drag_end(sessionId, result)
+//     result 0 = failed, 1 = successful, 2 = canceled.
+// Host side:
+//   drag_start(dataJson, extraJson) -> sessionId (0 = failed)
+//     extraJson must contain {"surfaceId": <client wl_surface id>, ...}.
+//   set_dnd_enabled(surfaceId, enabled)
+typedef void (*WlDragEventFn)(uint32_t surface_id, int32_t kind, int32_t x,
+                              int32_t y, const char* summary_json);
+typedef int32_t (*WlDragProcessDropFn)(uint32_t surface_id, int32_t x,
+                                       int32_t y, const char* records_json);
+typedef void (*WlDragEndFn)(int64_t session_id, int32_t result);
+typedef int64_t (*WlDragStartFn)(const char* data_json, const char* extra_json);
+typedef void (*WlSetDndEnabledFn)(uint32_t surface_id, int32_t enabled);
+
 // Pascal -> host: callbacks the host may invoke.  v2 declares the full
 // event table up front so later services (tray, picker, drag-and-drop)
 // can be filled in without another ABI break.  Unused slots stay null;
@@ -51,7 +72,8 @@ typedef struct {
     int32_t version;                 // offset 0
     // void(*)(uint32_t surfaceId, int32_t width, int32_t height)
     void* request_window_resize;     // offset 8
-    // void(*)(uint32_t surfaceId, int32_t csd)
+    // void(*)(uint32_t surfaceId, int32_t decorFlags)
+    // bit0 = csd, bit1 = maximize button not offered
     void* request_window_decor;      // offset 16
     // int32_t(*)(uint32_t surfaceId, WlWindowMetrics* out)
     void* get_window_metrics;        // offset 24

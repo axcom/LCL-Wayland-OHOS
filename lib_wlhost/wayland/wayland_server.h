@@ -102,6 +102,11 @@ struct ToplevelState {
     // OHOS host hides the system window buttons for this toplevel.  Written
     // from the Pascal/NAPI thread, read on the compositor thread.
     std::atomic<bool> csd{false};
+    // True when the LCL/TyControls form does not offer a maximize button
+    // (BorderIcons/Resizable/ShowMaximize).  Such resizable secondary windows
+    // are hosted as OHOS subwindows + enableDrag regardless of
+    // SECONDARY_WINDOW_USE_MAIN_ABILITY; false is the compatible default.
+    std::atomic<bool> noMaximize{false};
 
     // LCL semantics: fixed-size dialogs set min_size == max_size (non-zero).
     // toplevel id=1 is always the application main window.
@@ -235,6 +240,9 @@ public:
     // Map a client-side wl_surface id back to the compositor's window id,
     // for host services that only know the surface (resize, decor, metrics).
     uint32_t WindowIdForSurface(uint32_t surfaceId);
+    // Inverse mapping for drag-and-drop: OHOS/Wayland window id -> client
+    // wl_surface object id.  Returns 0 when the window has no live surface.
+    uint32_t SurfaceIdForWindow(uint32_t windowId);
     // Close every mapped xdg_popup (menus, dropdowns, tooltips) from the
     // ArkTS side when the owning window moves or changes state.  Takes the
     // compositor lock so the event is safe on the UI thread.
@@ -295,7 +303,8 @@ public:
     // LCL BorderStyle -> OHOS system window buttons.  The Pascal client knows
     // only its wl_surface id and may report before the toplevel exists, so a
     // pending value is kept until RegisterToplevel consumes it.
-    void SetToplevelCsdBySurface(uint32_t surfaceId, bool csd);
+    void SetToplevelCsdBySurface(uint32_t surfaceId, bool csd,
+                                 bool noMaximize = false);
     // Resizable ShowModal -> OHOS application modality bridge.
     void RequestWindowModal(uint32_t id, bool on);
     // LCL form SetBounds -> OHOS window resize bridge.  The Pascal client
@@ -445,6 +454,7 @@ private:
     // Geometry-free decor flags reported before their xdg_toplevel registered,
     // keyed by wl_surface id.  Consumed by RegisterToplevel.
     std::unordered_map<uint32_t, bool> pendingCsd_;
+    std::unordered_map<uint32_t, bool> pendingNoMaximize_;
     // LCL SetBounds positions reported before the toplevel's create event,
     // keyed by wl_surface id.  Consumed by MaybeSendWindowCreate so a fixed
     // dialog's OHOS subwindow is created at the LCL position instead of the

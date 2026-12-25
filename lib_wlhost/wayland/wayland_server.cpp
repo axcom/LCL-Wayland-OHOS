@@ -467,6 +467,11 @@ void WaylandServer::RegisterToplevel(std::shared_ptr<ToplevelState> st) {
                 pendingCsd_.erase(it);
                 pendingFound = true;
             }
+            auto mit = pendingNoMaximize_.find(surfaceId);
+            if (mit != pendingNoMaximize_.end()) {
+                st->noMaximize.store(mit->second);
+                pendingNoMaximize_.erase(mit);
+            }
         }
         toplevels_[topId] = std::move(st);
     }
@@ -485,8 +490,11 @@ void WaylandServer::UnregisterToplevel(uint32_t id) {
         std::lock_guard<std::mutex> lk(toplevelsMutex_);
         auto it = toplevels_.find(id);
         if (it == toplevels_.end()) return;
-        if (it->second && it->second->surface)
-            pendingSurfaceMoves_.erase(wl_resource_get_id(it->second->surface));
+        if (it->second && it->second->surface) {
+            uint32_t sid = wl_resource_get_id(it->second->surface);
+            pendingSurfaceMoves_.erase(sid);
+            pendingNoMaximize_.erase(sid);
+        }
         victim = std::move(it->second);
         toplevels_.erase(it);
     }
@@ -543,6 +551,12 @@ uint32_t WaylandServer::WindowIdForSurface(uint32_t surfaceId) {
         }
     }
     return 0;
+}
+
+uint32_t WaylandServer::SurfaceIdForWindow(uint32_t windowId) {
+    auto st = FindToplevelShared(windowId);
+    if (!st || !st->surface) return 0;
+    return wl_resource_get_id(st->surface);
 }
 
 ToplevelState* WaylandServer::FindToplevelByXdgSurface(wl_resource* xdgSurface) {
@@ -805,7 +819,8 @@ void WaylandServer::RequestWindowMinimize(uint32_t id) {
     EmitWindowEvent("{\"type\":\"minimize\",\"id\":" + std::to_string(id) + "}");
 }
 
-void WaylandServer::SetToplevelCsdBySurface(uint32_t surfaceId, bool csd) {
+void WaylandServer::SetToplevelCsdBySurface(uint32_t surfaceId, bool csd,
+                                            bool noMaximize) {
     std::shared_ptr<ToplevelState> st;
     {
         std::lock_guard<std::mutex> lk(toplevelsMutex_);
@@ -822,16 +837,20 @@ void WaylandServer::SetToplevelCsdBySurface(uint32_t surfaceId, bool csd) {
             // buffer; RegisterToplevel consumes this and folds it into the
             // create event (secondary) or emits a decor event (primary).
             pendingCsd_[surfaceId] = csd;
+            pendingNoMaximize_[surfaceId] = noMaximize;
         }
     }
     if (!st) {
-        OH_LOG_INFO(LOG_APP, "SetToplevelCsd surface=%{public}u pending csd=%{public}d",
-                    surfaceId, csd ? 1 : 0);
+        OH_LOG_INFO(LOG_APP,
+                    "SetToplevelCsd surface=%{public}u pending csd=%{public}d noMax=%{public}d",
+                    surfaceId, csd ? 1 : 0, noMaximize ? 1 : 0);
         return;
     }
     const bool changed = st->csd.exchange(csd) != csd;
-    OH_LOG_INFO(LOG_APP, "SetToplevelCsd surface=%{public}u id=%{public}u csd=%{public}d",
-                surfaceId, st->id, csd ? 1 : 0);
+    st->noMaximize.store(noMaximize);
+    OH_LOG_INFO(LOG_APP,
+                "SetToplevelCsd surface=%{public}u id=%{public}u csd=%{public}d noMax=%{public}d",
+                surfaceId, st->id, csd ? 1 : 0, noMaximize ? 1 : 0);
     if (changed && !st->isPopup) {
         EmitWindowEvent("{\"type\":\"decor\",\"id\":" + std::to_string(st->id) +
                         ",\"csd\":" + (csd ? "true" : "false") + "}");
@@ -996,11 +1015,15 @@ void WaylandServer::MaybeSendWindowCreate(ToplevelState* st) {
         ",\"h\":" + std::to_string(toVp(st->h)) +
         ",\"modal\":" + ((st->modal && !st->isPopup) ? "true" : "false") +
         ",\"popup\":" + (st->isPopup ? "true" : "false") +
-        ",\"csd\":" + (st->csd.load() ? "true" : "false");
-    if (hasReq && !st->isPopup && st->fixedSize) {
+        ",\"csd\":" + (st->csd.load() ? "true" : "false") +
+        ",\"maximize\":" + (st->noMaximize.load() ? "false" : "true");
+    if (hasReq && !st->isPopup) {
         // Physical-pixel LCL position, already in the content-origin space
-        // used by ClientToScreen.  ArkTS creates the subwindow there instead
-        // of at the owner-centered guess above.
+        // used by ClientToScreen.  ArkTS creates the subwindow/float sub there
+        // instead of at the owner-centered guess above.  Resizable secondary
+        // toplevels can be hosted as float subwindows when
+        // AppConfig.SECONDARY_WINDOW_USE_MAIN_ABILITY is false, so they need
+        // the same pre-map position as fixed-size dialogs.
         json += ",\"absx\":" + std::to_string(reqLeft) +
                 ",\"absy\":" + std::to_string(reqTop);
     }
