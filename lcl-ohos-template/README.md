@@ -13,7 +13,7 @@
 >1.  在 DevEco 中新建一个空的 Ability 或是 Naive C++ 工程，并添加签名。
 >2.  复制本 entry 到新建工程中覆盖 entry 目录。
 >3.  在 Lazarus 中交叉编译出OHOS的鸿蒙.so库（pas工程要求见下面的文档 4.6 说明）；
->   3.1.  支持交叉编译OHOS的lazarus:  https://pan.baidu.com/s/1OadMh6W-I_DY7-7ytHlc9w?pwd=f6gn
+>   3.1.  支持交叉编译OHOS的lazarus:  https://pan.baidu.com/s/1xi8Wp_CitAZc2VERIoEVTw?pwd=39q7 
 >   3.2.  下载 ohos_lazarus48_fpc331.rar 解压到磁盘，执行目录下的 build.bat 进行环境构建安装Lazarus。
 >   3.3.  复制本项目根目录的 wayland 文件夹到 lazarus/lcl/interfaces 目录下。
 >   3.4.  打开 Lazarus , 安装 bgrabitmap ，TyControls 等组件。
