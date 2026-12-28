@@ -78,6 +78,7 @@ type
                                       const AOldPos, ANewPos: Integer;
                                       const AChildren: TFPList); override;
     class procedure SetColor(const AWinControl: TWinControl); override;
+    class procedure SetCursor(const AWinControl: TWinControl; const ACursor: HCURSOR); override;
     class procedure SetFont(const AWinControl: TWinControl; const AFont: TFont); override;
     class procedure SetText(const AWinControl: TWinControl; const AText: string); override;
 
@@ -317,6 +318,16 @@ end;
 
 class procedure TCDWSWinControl.SetColor(const AWinControl: TWinControl);
 begin
+end;
+
+class procedure TCDWSWinControl.SetCursor(const AWinControl: TWinControl;
+  const ACursor: HCURSOR);
+begin
+  { LCL calls this from TControl.UpdateMouseCursor on every WMMouseMove and
+    from TControl.CMCursorChanged.  Let the widgetset translate the handle
+    into a wp_cursor_shape_v1 request instead of treating it as a no-op. }
+  if WidgetSet <> nil then
+    WidgetSet.SetCursor(ACursor);
 end;
 
 class procedure TCDWSWinControl.SetFont(const AWinControl: TWinControl; const AFont: TFont);

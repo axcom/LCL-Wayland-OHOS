@@ -40,6 +40,7 @@ uses
   customdrawnint,
   {win32wsspin,
   win32wsbuttons,}
-  customdrawnwsforms;
+  customdrawnwsforms
+  {$IFDEF OHOS}, osprinters, printersdlgs{$ENDIF};
 implementation
 end.

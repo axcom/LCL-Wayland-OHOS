@@ -270,6 +270,12 @@ type
       sends wp_cursor_shape when the shape actually changes instead of on
       every sample. }
     FWlCursorShape:    LongWord;
+    { Cursor shape requested by LCL (Screen.Cursor / control cursor via
+      SetCursor) and resize-edge shape under the pointer.  The edge shape
+      wins while the pointer is on a resize border; otherwise FWlWantShape
+      is used (0 = compositor default). }
+    FWlWantShape:      LongWord;
+    FWlEdgeShape:      LongWord;
     FWlShiftHeld:      Boolean;
     FWlCtrlHeld:       Boolean;
     FWlAltHeld:        Boolean;
@@ -377,6 +383,13 @@ type
       sent -- motion events arrive at sample rate and a set_shape per event
       is pure noise on the wire. }
     procedure WLSetCursorShape(Serial, Shape: LongWord);
+    procedure WLApplyCursorShape(Serial: LongWord);
+    { Standard cursors are opaque handles encoding a wp_cursor_shape_v1
+      shape.  Handling them here keeps TScreen.GetCursors from falling back
+      to LCL's cursors.res, which only ships the non-system cursors. }
+    function  CreateStandardCursor(ACursor: SmallInt): hCursor; override;
+    function  DestroyCursor(Handle: HCURSOR): Boolean; override;
+    function  SetCursor(ACursor: HCURSOR): HCURSOR; override;
     function  WLPrimaryOutput: TWaylandOutput;
     { Wayland-protocol event handlers. Bound as method pointers on the
       registry / seat / pointer / keyboard / clipboard objects so they

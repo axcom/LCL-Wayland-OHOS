@@ -250,6 +250,88 @@ begin
   end;
 end;
 
+const
+  WL_CURSOR_HANDLE_MAGIC = $574C4100; { 'WLA' tag + shape in low byte }
+
+function WLCursorShapeForLCLCursor(ACursor: SmallInt): LongWord;
+begin
+  case ACursor of
+    crDefault, crArrow, crUpArrow, crDrag, crMultiDrag:
+      Result := WP_CURSOR_SHAPE_DEFAULT;
+    crCross:       Result := WP_CURSOR_SHAPE_CROSSHAIR;
+    crIBeam:       Result := WP_CURSOR_SHAPE_TEXT;
+    crSizeAll:     Result := WP_CURSOR_SHAPE_ALL_SCROLL;
+    crSizeNESW:    Result := WP_CURSOR_SHAPE_NESW_RESIZE;
+    crSizeNS:      Result := WP_CURSOR_SHAPE_NS_RESIZE;
+    crSizeNWSE:    Result := WP_CURSOR_SHAPE_NWSE_RESIZE;
+    crSizeWE:      Result := WP_CURSOR_SHAPE_EW_RESIZE;
+    crSizeNW:      Result := WP_CURSOR_SHAPE_NW_RESIZE;
+    crSizeN:       Result := WP_CURSOR_SHAPE_N_RESIZE;
+    crSizeNE:      Result := WP_CURSOR_SHAPE_NE_RESIZE;
+    crSizeW:       Result := WP_CURSOR_SHAPE_W_RESIZE;
+    crSizeE:       Result := WP_CURSOR_SHAPE_E_RESIZE;
+    crSizeSW:      Result := WP_CURSOR_SHAPE_SW_RESIZE;
+    crSizeS:       Result := WP_CURSOR_SHAPE_S_RESIZE;
+    crSizeSE:      Result := WP_CURSOR_SHAPE_SE_RESIZE;
+    crHourGlass, crSQLWait:
+                   Result := WP_CURSOR_SHAPE_WAIT;
+    crNoDrop:      Result := WP_CURSOR_SHAPE_NO_DROP;
+    crHSplit:      Result := WP_CURSOR_SHAPE_COL_RESIZE;
+    crVSplit:      Result := WP_CURSOR_SHAPE_ROW_RESIZE;
+    crNo:          Result := WP_CURSOR_SHAPE_NOT_ALLOWED;
+    crAppStart:    Result := WP_CURSOR_SHAPE_PROGRESS;
+    crHelp:        Result := WP_CURSOR_SHAPE_HELP;
+    crHandPoint:   Result := WP_CURSOR_SHAPE_POINTER;
+    crNone:        Result := 0; { wp_cursor_shape_v1 has no hidden shape }
+  else
+    Result := WP_CURSOR_SHAPE_DEFAULT;
+  end;
+end;
+
+function WLMakeCursorHandle(Shape: LongWord): HCURSOR;
+begin
+  Result := HCURSOR(PtrUInt(WL_CURSOR_HANDLE_MAGIC) or PtrUInt(Shape and $FF));
+end;
+
+function WLCursorShapeFromHandle(ACursor: HCURSOR): LongWord;
+var
+  H: PtrUInt;
+begin
+  H := PtrUInt(ACursor);
+  if (H and $FFFFFF00) = PtrUInt(WL_CURSOR_HANDLE_MAGIC) then
+    Result := LongWord(H and $FF)
+  else
+    Result := 0;
+end;
+
+function TCDWidgetSet.CreateStandardCursor(ACursor: SmallInt): hCursor;
+begin
+  if (ACursor < crLow) or (ACursor > crHigh) then
+    Exit(0);
+  Result := WLMakeCursorHandle(WLCursorShapeForLCLCursor(ACursor));
+end;
+
+function TCDWidgetSet.DestroyCursor(Handle: HCURSOR): Boolean;
+begin
+  if (PtrUInt(Handle) and $FFFFFF00) = PtrUInt(WL_CURSOR_HANDLE_MAGIC) then
+    Result := True
+  else
+    Result := inherited DestroyCursor(Handle);
+end;
+
+function TCDWidgetSet.SetCursor(ACursor: HCURSOR): HCURSOR;
+var
+  Shape: LongWord;
+begin
+  Result := 0;
+  Shape := WLCursorShapeFromHandle(ACursor);
+  if Shape <= WP_CURSOR_SHAPE_DEFAULT then
+    FWlWantShape := 0
+  else
+    FWlWantShape := Shape;
+  WLApplyCursorShape(FWlLastInputSerial);
+end;
+
 procedure TCDWidgetSet.WLSetCursorShape(Serial, Shape: LongWord);
 begin
   if (FWpCursorShapeDev = nil) or (Shape = FWlCursorShape) then Exit;
@@ -260,10 +342,24 @@ begin
   FWlCursorShape := Shape;
 end;
 
+procedure TCDWidgetSet.WLApplyCursorShape(Serial: LongWord);
+var
+  Shape: LongWord;
+begin
+  if (FWpCursorShapeDev = nil) or (Serial = 0) or (FWlPointerFocus = nil) then Exit;
+  if (FWlEdgeShape <> 0) and (FWlEdgeShape <> WP_CURSOR_SHAPE_DEFAULT) then
+    Shape := FWlEdgeShape
+  else if (FWlWantShape <> 0) and (FWlWantShape <> WP_CURSOR_SHAPE_DEFAULT) then
+    Shape := FWlWantShape
+  else
+    Shape := WP_CURSOR_SHAPE_DEFAULT;
+  WLSetCursorShape(Serial, Shape);
+end;
+
 procedure TCDWidgetSet.WLHandlePointerEnter(Sender: TWaylandPointer;
   Serial: LongWord; Surface: TWaylandSurface; X, Y: LongInt);
 var
-  Edges: LongWord;
+  Edges, Shape: LongWord;
 begin
   if WaylandTrace then Trace(' input',
     Format('pointer enter surface=%p at (%d,%d)', [Pointer(Surface), X, Y]));
@@ -291,11 +387,24 @@ begin
   FWlPointerX := X;
   FWlPointerY := Y;
   { Entering straight onto an edge (a corner, typically) should already
-    show the resize arrow instead of the default cursor. }
+    show the resize arrow instead of the default cursor.  The CSD title and
+    menu strips are not LCL controls, so no control cursor applies there.
+    In the client area the mouse-move callback below refines the shape from
+    the control under the pointer. }
   Edges := WLResizeEdgesAt(FWlPointerFocus, X, Y);
+  FWlEdgeShape := WLCursorShapeForEdges(Edges);
+  if (FWlPointerFocus <> nil) and
+     (Y < FWlPointerFocus.DecorHeight + FWlPointerFocus.MenuHeight) then
+    FWlWantShape := 0;
+  if (FWlEdgeShape <> 0) and (FWlEdgeShape <> WP_CURSOR_SHAPE_DEFAULT) then
+    Shape := FWlEdgeShape
+  else if (FWlWantShape <> 0) and (FWlWantShape <> WP_CURSOR_SHAPE_DEFAULT) then
+    Shape := FWlWantShape
+  else
+    Shape := WP_CURSOR_SHAPE_DEFAULT;
   if FWpCursorShapeDev <> nil then
-    FWpCursorShapeDev.SetShape(Serial, WLCursorShapeForEdges(Edges));
-  FWlCursorShape := WLCursorShapeForEdges(Edges);
+    FWpCursorShapeDev.SetShape(Serial, Shape);
+  FWlCursorShape := Shape;
   { Only the LCL client area receives mouse messages.  The self-drawn CSD
     title strip and main-menu strip are not part of the LCL client
     rectangle, so skip both and remove their combined height from Y. }
@@ -310,6 +419,7 @@ procedure TCDWidgetSet.WLHandlePointerLeave(Sender: TWaylandPointer;
   Serial: LongWord; Surface: TWaylandSurface);
 begin
   FWlPointerFocus := nil;
+  FWlEdgeShape := 0;
   { No more button events will arrive until the pointer re-enters; keeping
     the button down or the capture handle would leave the next drag armed
     with a stale ssLeft / CaptureControl. }
@@ -335,9 +445,13 @@ begin
   FWlPointerY := Y;
 
   { Edge bands get the matching resize arrow instead of whatever the
-    control under the pointer asked for. }
-  WLSetCursorShape(FWlLastInputSerial,
-    WLCursorShapeForEdges(WLResizeEdgesAt(WI, X, Y)));
+    control under the pointer asked for; the CSD title and menu strips are
+    not LCL controls and use the default cursor. }
+  FWlEdgeShape := WLCursorShapeForEdges(WLResizeEdgesAt(WI, X, Y));
+  if Y < WI.DecorHeight + WI.MenuHeight then
+    FWlWantShape := 0;
+  if (FWlEdgeShape <> 0) and (FWlEdgeShape <> WP_CURSOR_SHAPE_DEFAULT) then
+    WLApplyCursorShape(FWlLastInputSerial);
 
   { Self-drawn menu bar: track which top-level entry the pointer is over so
     the strip can highlight it. Only the owner form is redrawn when the
@@ -375,6 +489,10 @@ begin
       FWlInPointerMove := False;
     end;
   end;
+  { WMMouseMove -> UpdateMouseCursor -> SetTempCursor -> TCDWSWinControl.SetCursor
+    has updated FWlWantShape when a control is under the pointer; make sure
+    the effective shape (edge override or requested shape) is on the wire. }
+  WLApplyCursorShape(FWlLastInputSerial);
 end;
 
 { Pop up the drop-down of one top-level main-menu entry. The popup is a
