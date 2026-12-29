@@ -17,6 +17,10 @@ unit CustomDrawnWSComCtrls;
 
 {$mode objfpc}{$H+}
 
+{ Derive CD_Wayland here too: lazbuild/IDE compile the LCL package without
+  -dCD_Wayland, and this unit uses it for the status bar DPI padding below. }
+{$I customdrawndefines.inc}
+
 interface
 
 //{$I qtdefines.inc}

@@ -5,6 +5,13 @@ unit customdrawnprivate;
 
 {$mode objfpc}{$H+}
 
+{ Every unit in the Wayland interface directory must derive CD_Wayland here:
+  lazbuild/IDE compile the LCL package without -dCD_Wayland, and without the
+  include the CD_Wayland conditional blocks below (including the library-popup
+  focus preservation that keeps TyControls menus from being closed by the
+  post-mouse-down focus handoff) are silently compiled out. }
+{$I customdrawndefines.inc}
+
 interface
 
 uses

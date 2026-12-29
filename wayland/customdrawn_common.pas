@@ -5,6 +5,10 @@ unit CustomDrawn_Common;
 
 {$mode objfpc}{$H+}
 
+{ Derive CD_Wayland here too: lazbuild/IDE compile the LCL package without
+  -dCD_Wayland, and this unit uses it to pick the 96-DPI baseline below. }
+{$I customdrawndefines.inc}
+
 interface
 
 uses

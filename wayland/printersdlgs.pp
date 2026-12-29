@@ -25,6 +25,28 @@ uses
 type
   TPageMeasureUnits = (pmDefault, pmMillimeters, pmInches);
 
+  TPageSetupDialogOption = (
+    psoDefaultMinMargins,
+    psoDisableMargins,
+    psoDisableOrientation,
+    psoDisablePagePainting,
+    psoDisablePaper,
+    psoDisablePrinter,
+    psoMargins,
+    psoMinMargins,
+    psoShowHelp,
+    psoWarning,
+    psoNoNetworkButton
+    );
+
+  TPageSetupDialogOptions = set of TPageSetupDialogOption;
+
+const
+  cDefaultPageSetupDialogOptions = [psoDefaultMinMargins];
+  cDefaultPageSetupMargin = 0;
+  cDefaultPageSetupMinMargin = 400; //400: in mm it's 4mm, in inches it's ~10mm
+
+type
   TPageSetupDialog = class(TCustomPrinterSetupDialog)
   private
     FPageWidth: Integer;
@@ -33,11 +55,18 @@ type
     FMarginTop: Integer;
     FMarginRight: Integer;
     FMarginBottom: Integer;
+    FMinMarginLeft: Integer;
+    FMinMarginTop: Integer;
+    FMinMarginRight: Integer;
+    FMinMarginBottom: Integer;
     FUnits: TPageMeasureUnits;
+    FOptions: TPageSetupDialogOptions;
   protected
     function DoExecute: Boolean; override;
   public
     constructor Create(TheOwner: TComponent); override;
+    property OnDialogResult;
+    property AttachTo;
   published
     property PageWidth: Integer read FPageWidth write FPageWidth default 0;
     property PageHeight: Integer read FPageHeight write FPageHeight default 0;
@@ -45,17 +74,28 @@ type
     property MarginTop: Integer read FMarginTop write FMarginTop default 0;
     property MarginRight: Integer read FMarginRight write FMarginRight default 0;
     property MarginBottom: Integer read FMarginBottom write FMarginBottom default 0;
+    property MinMarginLeft: Integer read FMinMarginLeft write FMinMarginLeft default cDefaultPageSetupMinMargin;
+    property MinMarginTop: Integer read FMinMarginTop write FMinMarginTop default cDefaultPageSetupMinMargin;
+    property MinMarginRight: Integer read FMinMarginRight write FMinMarginRight default cDefaultPageSetupMinMargin;
+    property MinMarginBottom: Integer read FMinMarginBottom write FMinMarginBottom default cDefaultPageSetupMinMargin;
+    property Options: TPageSetupDialogOptions read FOptions write FOptions default cDefaultPageSetupDialogOptions;
     property Units: TPageMeasureUnits read FUnits write FUnits default pmDefault;
   end;
 
   TPrinterSetupDialog = class(TCustomPrinterSetupDialog)
   protected
     function DoExecute: Boolean; override;
+  public
+    property OnDialogResult;
+    property AttachTo;
   end;
 
   TPrintDialog = class(TCustomPrintDialog)
   protected
     function DoExecute: Boolean; override;
+  public
+    property OnDialogResult;
+    property AttachTo;
   published
     property Collate;
     property Copies;
@@ -427,6 +467,11 @@ begin
   FMarginTop := 0;
   FMarginRight := 0;
   FMarginBottom := 0;
+  FMinMarginLeft := cDefaultPageSetupMinMargin;
+  FMinMarginTop := cDefaultPageSetupMinMargin;
+  FMinMarginRight := cDefaultPageSetupMinMargin;
+  FMinMarginBottom := cDefaultPageSetupMinMargin;
+  FOptions := cDefaultPageSetupDialogOptions;
   FUnits := pmDefault;
 end;
 
